@@ -16,7 +16,7 @@ include(FetchContent)
 # nlohmann/json (parser JSON header-only)
 FetchContent_Declare(
     nlohmann_json
-    GIT_REPOSITORY https://github.com
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
     GIT_TAG        v3.11.3
 )
 
@@ -26,25 +26,29 @@ set(USE_ZLIB OFF CACHE BOOL "" FORCE)
 set(IXWEBSOCKET_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     ixwebsocket
-    GIT_REPOSITORY https://github.com
+    GIT_REPOSITORY https://github.com/machinezone/IXWebSocket.git
     GIT_TAG        v11.4.5
 )
 
 # Dear ImGui
 FetchContent_Declare(
     imgui
-    GIT_REPOSITORY https://github.com
-    GIT_TAG        v1.91.5
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG        v1.86
 )
 
-# ImgWindow (integrazione Dear ImGui -> finestre native/VR X-Plane 12)
+# ImgWindow lives in TwinFan/LiveTraffic/Lib/ImgWindow, not in a standalone repository.
 FetchContent_Declare(
     imgwindow
-    GIT_REPOSITORY https://github.com
-    GIT_TAG        master
+    GIT_REPOSITORY https://github.com/TwinFan/LiveTraffic.git
+    GIT_TAG        737110ad4c25e2f895a6082c6000e4e5af74908f
 )
 
-FetchContent_MakeAvailable(nlohmann_json ixwebsocket imgui imgwindow)
+FetchContent_MakeAvailable(nlohmann_json ixwebsocket imgui)
+FetchContent_GetProperties(imgwindow)
+if(NOT imgwindow_POPULATED)
+    FetchContent_Populate(imgwindow)
+endif()
 
 # --- 3. Sorgenti del Plugin + ImGui + ImgWindow ---
 file(GLOB_RECURSE PLUGIN_SOURCES CONFIGURE_DEPENDS
@@ -60,8 +64,10 @@ set(IMGUI_SOURCES
 )
 
 file(GLOB IMGWINDOW_SOURCES
-    "${imgwindow_SOURCE_DIR}/*.cpp"
+    "${imgwindow_SOURCE_DIR}/Lib/ImgWindow/*.cpp"
 )
+
+find_package(Threads REQUIRED)
 
 add_library(BATC_UI MODULE
     ${PLUGIN_SOURCES}
@@ -74,8 +80,10 @@ target_include_directories(BATC_UI PRIVATE
     "${CMAKE_SOURCE_DIR}/src"
     "${XPSDK_DIR}/CHeaders/XPLM"
     "${XPSDK_DIR}/CHeaders/Widgets"
+    "${ixwebsocket_SOURCE_DIR}/ixwebsocket"
     "${imgui_SOURCE_DIR}"
-    "${imgwindow_SOURCE_DIR}"
+    "${imgwindow_SOURCE_DIR}/Lib/ImgWindow"
+    "${imgwindow_SOURCE_DIR}/Lib/OpenGL"
 )
 
 # --- 5. Macro obbligatorie X-Plane 12 SDK (Windows x64) ---
@@ -90,6 +98,7 @@ target_compile_definitions(BATC_UI PRIVATE
     XPLM400=1
     WIN32_LEAN_AND_MEAN
     NOMINMAX
+    IMGUI_DISABLE_OBSOLETE_FUNCTIONS
 )
 
 # --- 6. Linking librerie X-Plane e Windows ---
@@ -98,6 +107,7 @@ target_link_libraries(BATC_UI PRIVATE
     "${XPSDK_DIR}/Libraries/Win/XPWidgets_64.lib"
     ixwebsocket
     nlohmann_json::nlohmann_json
+    Threads::Threads
     opengl32
     ws2_32
 )
@@ -110,8 +120,11 @@ set_target_properties(BATC_UI PROPERTIES
     OUTPUT_NAME "win"
     SUFFIX ".xpl"
     RUNTIME_OUTPUT_DIRECTORY "${PLUGIN_OUT_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY "${PLUGIN_OUT_DIR}"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PLUGIN_OUT_DIR}"
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PLUGIN_OUT_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY_DEBUG "${PLUGIN_OUT_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY_RELEASE "${PLUGIN_OUT_DIR}"
 )
 
 # --- 8. Copia automatica nella cartella plugins di X-Plane 12 (Steam) ---

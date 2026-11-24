@@ -1,0 +1,123 @@
+#include "BatcClient.h"
+#include "BatcWindow.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+#include <XPLMPlugin.h>
+#include <XPLMUtilities.h>
+#include <XPLMMenus.h>
+
+PLUGIN_API void XPluginDisable(void);
+
+namespace {
+std::unique_ptr<BatcClient> gClient;
+std::unique_ptr<BatcWindow> gWindow;
+XPLMMenuID gPluginMenu = nullptr;
+XPLMCommandRef gToggleCommand = nullptr;
+XPLMCommandRef gRegisteredToggleCommand = nullptr;
+bool gEnabled = false;
+char gMenuItemRef = 0;
+
+void toggleWindow()
+{
+    if (!gEnabled || !gClient)
+        return;
+    if (!gWindow)
+        gWindow = std::make_unique<BatcWindow>(*gClient);
+    gWindow->SetVisible(!gWindow->GetVisible());
+}
+
+void menuHandler(void*, void* itemRef)
+{
+    if (itemRef == &gMenuItemRef)
+        toggleWindow();
+}
+
+int commandHandler(XPLMCommandRef, XPLMCommandPhase phase, void*)
+{
+    if (phase == xplm_CommandBegin)
+        toggleWindow();
+    return 0;
+}
+
+void destroyWindowAndClient()
+{
+    if (gClient) {
+        gClient->stop();
+        gClient->join();
+    }
+    gWindow.reset();
+    gClient.reset();
+}
+} // namespace
+
+PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc)
+{
+    const std::string name = "BeyondATC Toolbar";
+    const std::string signature = "beyondatc.toolbar.xplane";
+    const std::string description = "BeyondATC in-simulator toolbar for X-Plane 12";
+    std::copy(name.begin(), name.end(), outName);
+    outName[name.size()] = '\0';
+    std::copy(signature.begin(), signature.end(), outSig);
+    outSig[signature.size()] = '\0';
+    std::copy(description.begin(), description.end(), outDesc);
+    outDesc[description.size()] = '\0';
+
+    const XPLMMenuID pluginsMenu = XPLMFindPluginsMenu();
+    const int menuItem = XPLMAppendMenuItem(
+        pluginsMenu, "BeyondATC Toolbar", &gMenuItemRef, 1);
+    gPluginMenu = XPLMCreateMenu("BeyondATC Toolbar", pluginsMenu, menuItem, menuHandler, nullptr);
+    if (gPluginMenu)
+        XPLMAppendMenuItem(gPluginMenu, "Toggle Window", &gMenuItemRef, 1);
+
+    gToggleCommand = XPLMCreateCommand("batc_ui/toggle_window", "Toggle BeyondATC toolbar window");
+    if (gToggleCommand) {
+        XPLMRegisterCommandHandler(gToggleCommand, commandHandler, 1, nullptr);
+        gRegisteredToggleCommand = gToggleCommand;
+    }
+    return 1;
+}
+
+PLUGIN_API void XPluginStop(void)
+{
+    if (gEnabled)
+        XPluginDisable();
+    else
+        destroyWindowAndClient();
+
+    if (gRegisteredToggleCommand) {
+        XPLMUnregisterCommandHandler(gRegisteredToggleCommand, commandHandler, 1, nullptr);
+        gRegisteredToggleCommand = nullptr;
+    }
+    if (gPluginMenu) {
+        XPLMDestroyMenu(gPluginMenu);
+        gPluginMenu = nullptr;
+    }
+}
+
+PLUGIN_API int XPluginEnable(void)
+{
+    if (gEnabled)
+        return 1;
+    gClient = std::make_unique<BatcClient>();
+    gWindow = std::make_unique<BatcWindow>(*gClient);
+    gWindow->SetVisible(false);
+    gClient->start();
+    gEnabled = true;
+    return 1;
+}
+
+PLUGIN_API void XPluginDisable(void)
+{
+    if (!gEnabled)
+        return;
+    destroyWindowAndClient();
+    gEnabled = false;
+}
+
+PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int, void*)
+{
+}
