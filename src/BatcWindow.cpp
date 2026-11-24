@@ -5,13 +5,87 @@
 
 #include <imgui.h>
 #include <XPLMDisplay.h>
+#include <XPLMProcessing.h>
+#include <XPLMUtilities.h>
+
+namespace {
+float getButtonWidth(const std::string& label)
+{
+    const ImVec2 textSize = ImGui::CalcTextSize(label.c_str(), nullptr, true);
+    return textSize.x + ImGui::GetStyle().FramePadding.x * 2.0f;
+}
+
+void showButtonTooltipIfTruncated(const std::string& label,
+                                 float desiredWidth, float buttonWidth)
+{
+    if (desiredWidth <= buttonWidth || !ImGui::IsItemHovered())
+        return;
+
+    const auto hiddenSuffix = label.find("##");
+    const char* labelEnd = label.c_str() +
+                           (hiddenSuffix == std::string::npos ? label.size() : hiddenSuffix);
+    ImGui::BeginTooltip();
+    ImGui::TextUnformatted(label.c_str(), labelEnd);
+    ImGui::EndTooltip();
+}
+
+float positionWrappedButton(float& rowWidth, float availableWidth, float desiredWidth)
+{
+    availableWidth = std::max(1.0f, availableWidth);
+    const float buttonWidth = std::min(desiredWidth, availableWidth);
+    if (rowWidth > 0.0f) {
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        if (rowWidth + spacing + buttonWidth <= availableWidth) {
+            ImGui::SameLine();
+            rowWidth += spacing;
+        } else {
+            rowWidth = 0.0f;
+        }
+    }
+    return buttonWidth;
+}
+} // namespace
 
 BatcWindow::BatcWindow(BatcClient& client)
-    : ImgWindow(80, 760, 760, 80, xplm_WindowDecorationRoundRectangle),
+    : ImgWindow(80, 760, 760, 80, xplm_WindowDecorationSelfDecoratedResizable),
       client_(client)
 {
     SetWindowTitle("BeyondATC Toolbar");
     SetWindowResizingLimits(420, 420, 1400, 1200);
+
+    vrEnabledDataRef_ = XPLMFindDataRef("sim/graphics/VR/enabled");
+    if (!vrEnabledDataRef_) {
+        XPLMDebugString("BeyondATC Toolbar: unable to find sim/graphics/VR/enabled\n");
+        return;
+    }
+
+    vrEnabled_ = XPLMGetDatai(vrEnabledDataRef_) != 0;
+    SetWindowPositioningMode(vrEnabled_ ? xplm_WindowVR : xplm_WindowPositionFree);
+    XPLMRegisterFlightLoopCallback(vrModeFlightLoop, 1.0f, this);
+    flightLoopRegistered_ = true;
+}
+
+BatcWindow::~BatcWindow()
+{
+    if (flightLoopRegistered_)
+        XPLMUnregisterFlightLoopCallback(vrModeFlightLoop, this);
+}
+
+float BatcWindow::vrModeFlightLoop(float, float, int, void* refcon)
+{
+    auto* window = static_cast<BatcWindow*>(refcon);
+    window->updateVrMode();
+    return 1.0f;
+}
+
+void BatcWindow::updateVrMode()
+{
+    const bool vrEnabled = XPLMGetDatai(vrEnabledDataRef_) != 0;
+    if (vrEnabled == vrEnabled_)
+        return;
+
+    vrEnabled_ = vrEnabled;
+    SetWindowPositioningMode(vrEnabled_ ? xplm_WindowVR : xplm_WindowPositionFree);
 }
 
 void BatcWindow::buildInterface()
@@ -29,11 +103,6 @@ void BatcWindow::buildInterface()
     }
     ImGui::SameLine();
     ImGui::Text("Facility: %s", state.com1Facility.empty() ? "--" : state.com1Facility.c_str());
-
-    if (ImGui::Button(vrPositioning_ ? "Move to 2D" : "Move to VR")) {
-        vrPositioning_ = !vrPositioning_;
-        SetWindowPositioningMode(vrPositioning_ ? xplm_WindowVR : xplm_WindowPositionFree);
-    }
 
     ImGui::Separator();
     ImGui::Text("COM1: %s%s%s",
@@ -70,24 +139,40 @@ void BatcWindow::buildInterface()
 
     ImGui::TextUnformatted("Pilot responses / actions");
     if (ImGui::BeginChild("##actions", ImVec2(0.0f, 88.0f), true)) {
+        const float availableWidth = ImGui::GetContentRegionAvail().x;
+        float rowWidth = 0.0f;
         for (const auto& action : state.actions) {
+            const float desiredWidth = getButtonWidth(action);
+            const float buttonWidth =
+                positionWrappedButton(rowWidth, availableWidth, desiredWidth);
             ImGui::PushID(action.c_str());
-            if (ImGui::Button(action.c_str()))
+            if (ImGui::Button(action.c_str(), ImVec2(buttonWidth, 0.0f)))
                 client_.sendResponse(action);
+            rowWidth += buttonWidth;
+            showButtonTooltipIfTruncated(action, desiredWidth, buttonWidth);
             ImGui::PopID();
-            ImGui::SameLine();
         }
-        ImGui::NewLine();
     }
     ImGui::EndChild();
 
     if (!state.promptId.empty()) {
         ImGui::TextWrapped("%s", state.promptText.c_str());
-        if (ImGui::Button(state.promptYesLabel.empty() ? "Yes" : state.promptYesLabel.c_str()))
+        const std::string yesLabel = state.promptYesLabel.empty() ? "Yes" : state.promptYesLabel;
+        const std::string noLabel = state.promptNoLabel.empty() ? "No" : state.promptNoLabel;
+        const float availableWidth = ImGui::GetContentRegionAvail().x;
+        float rowWidth = 0.0f;
+        const float yesWidth = positionWrappedButton(
+            rowWidth, availableWidth, getButtonWidth(yesLabel));
+        if (ImGui::Button(yesLabel.c_str(), ImVec2(yesWidth, 0.0f)))
             client_.sendPromptReply(state.promptId, true);
-        ImGui::SameLine();
-        if (ImGui::Button(state.promptNoLabel.empty() ? "No" : state.promptNoLabel.c_str()))
+        rowWidth += yesWidth;
+        showButtonTooltipIfTruncated(yesLabel, getButtonWidth(yesLabel), yesWidth);
+
+        const float noWidth = positionWrappedButton(
+            rowWidth, availableWidth, getButtonWidth(noLabel));
+        if (ImGui::Button(noLabel.c_str(), ImVec2(noWidth, 0.0f)))
             client_.sendPromptReply(state.promptId, false);
+        showButtonTooltipIfTruncated(noLabel, getButtonWidth(noLabel), noWidth);
     }
 
     if (!state.errorText.empty())
@@ -100,26 +185,38 @@ void BatcWindow::buildInterface()
 void BatcWindow::drawFrequencyButtons(const BatcClient::State& state, bool com2)
 {
     ImGui::TextUnformatted(com2 ? "Tune COM2:" : "Tune COM1:");
+    const float availableWidth = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+    float rowWidth = 0.0f;
     for (const auto& frequency : state.frequencies) {
         if (frequency.frequency.empty())
             continue;
         std::string label = frequency.frequency;
         if (!frequency.airport.empty())
             label += " (" + frequency.airport + ")";
+        if (!frequency.type.empty())
+            label += " " + frequency.type;
         label += com2 ? "##com2" : "##com1";
+        const float desiredWidth = getButtonWidth(label);
+        const float buttonWidth =
+            positionWrappedButton(rowWidth, availableWidth, desiredWidth);
         ImGui::PushID(com2 ? 2 : 1);
         ImGui::PushID(frequency.airport.c_str());
+        ImGui::PushID(frequency.type.c_str());
         ImGui::PushID(frequency.frequency.c_str());
-        if (ImGui::SmallButton(label.c_str())) {
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                            ImVec2(ImGui::GetStyle().FramePadding.x, 0.0f));
+        if (ImGui::Button(label.c_str(), ImVec2(buttonWidth, 0.0f))) {
             if (com2)
                 client_.setCom2Frequency(frequency.frequency);
             else
                 client_.setCom1Frequency(frequency.frequency);
         }
+        ImGui::PopStyleVar();
+        rowWidth += buttonWidth;
+        showButtonTooltipIfTruncated(label, desiredWidth, buttonWidth);
         ImGui::PopID();
         ImGui::PopID();
         ImGui::PopID();
-        ImGui::SameLine();
+        ImGui::PopID();
     }
-    ImGui::NewLine();
 }
