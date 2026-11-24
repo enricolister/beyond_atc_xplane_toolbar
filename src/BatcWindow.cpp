@@ -44,6 +44,14 @@ float positionWrappedButton(float& rowWidth, float availableWidth, float desired
     }
     return buttonWidth;
 }
+
+float wrappedTextHeight(const std::string& text, float availableWidth)
+{
+    if (text.empty())
+        return 0.0f;
+    return ImGui::CalcTextSize(text.c_str(), nullptr, false, availableWidth).y +
+           ImGui::GetStyle().ItemSpacing.y;
+}
 } // namespace
 
 BatcWindow::BatcWindow(BatcClient& client)
@@ -121,8 +129,26 @@ void BatcWindow::buildInterface()
 
     ImGui::Separator();
     ImGui::TextUnformatted("ATC log");
-    const float footerHeight = 120.0f;
-    const float logHeight = std::max(80.0f, ImGui::GetContentRegionAvail().y - footerHeight);
+    const ImVec2 contentAvailable = ImGui::GetContentRegionAvail();
+    const float itemSpacingY = ImGui::GetStyle().ItemSpacing.y;
+    float footerHeight = itemSpacingY + ImGui::GetTextLineHeightWithSpacing() +
+                         88.0f + itemSpacingY;
+
+    if (!state.promptId.empty()) {
+        footerHeight += wrappedTextHeight(state.promptText, contentAvailable.x);
+        const std::string yesLabel = state.promptYesLabel.empty() ? "Yes" : state.promptYesLabel;
+        const std::string noLabel = state.promptNoLabel.empty() ? "No" : state.promptNoLabel;
+        const float yesWidth = std::min(getButtonWidth(yesLabel), contentAvailable.x);
+        const float noWidth = std::min(getButtonWidth(noLabel), contentAvailable.x);
+        const int buttonRows =
+            yesWidth + ImGui::GetStyle().ItemSpacing.x + noWidth <= contentAvailable.x ? 1 : 2;
+        footerHeight += buttonRows * ImGui::GetFrameHeightWithSpacing();
+    }
+    footerHeight += wrappedTextHeight(state.errorText, contentAvailable.x);
+    if (!state.loadText.empty() && state.loadStage != "ready")
+        footerHeight += wrappedTextHeight(state.loadText, contentAvailable.x);
+
+    const float logHeight = std::max(1.0f, contentAvailable.y - footerHeight);
     if (ImGui::BeginChild("##atc-log", ImVec2(0.0f, logHeight), true)) {
         if (state.log.size() != lastLogSize_) {
             scrollLogToBottom_ = true;
@@ -175,8 +201,11 @@ void BatcWindow::buildInterface()
         showButtonTooltipIfTruncated(noLabel, getButtonWidth(noLabel), noWidth);
     }
 
-    if (!state.errorText.empty())
-        ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.25f, 1.0f), "%s", state.errorText.c_str());
+    if (!state.errorText.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.25f, 1.0f));
+        ImGui::TextWrapped("%s", state.errorText.c_str());
+        ImGui::PopStyleColor();
+    }
     if (!state.loadText.empty() && state.loadStage != "ready")
         ImGui::TextWrapped("%s", state.loadText.c_str());
 
