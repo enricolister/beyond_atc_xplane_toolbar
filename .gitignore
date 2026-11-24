@@ -1,2 +1,5 @@
 /msfs-toolbar-source/
 /xp12-SDK/
+build/
+out/
+.vs/

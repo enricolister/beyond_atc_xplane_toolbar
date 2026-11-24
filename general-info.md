@@ -265,6 +265,12 @@ Quando si crea da zero `CMakeLists.txt` per il plugin X-Plane:
 - Su X-Plane 12 è già presente il plugin ufficiale di BeyondATC per traffico e telemetria.
 - Per evitare conflitti o loop con aerei terze parti (es. ToLiss, Zibo, FlightFactor), il cambio frequenza cliccato nella UI deve prioritariamente inviare l'apposito comando JSON al server WebSocket di BeyondATC (`ws://127.0.0.1:41716`), lasciando che sia l'app/plugin principale a sincronizzare i DataRef radio (`sim/cockpit2/radios/actuators/com1_frequency_hz_833`) ove necessario.
 
+### Ciclo di Vita del Plugin e Pulizia Risorse (`XPluginDisable` / `XPluginStop`)
+
+- **Arresto pulito dei thread di rete:** In `XPluginDisable` e `XPluginStop` è obbligatorio chiudere la connessione `IXWebSocket` (`stop()`) e attendere la terminazione di tutti i thread secondari (`join()`) prima che la funzione ritorni.
+- **Distruzione UI:** L'istanza della finestra `ImgWindow` (e il relativo contesto ImGui) deve essere distrutta esplicitamente sul main thread in `XPluginDisable` / `XPluginStop`.
+- **Motivazione:** Evita deadlock o crash alla chiusura di X-Plane 12 e impedisce a Windows di mantenere bloccato il file `win.xpl` su disco durante il ricaricamento rapido dei plugin (`sim/operation/reload_plugins` o DataRefTool).
+
 ### Requisiti CMake e Compilazione Windows
 
 - Il target CMake deve produrre una libreria dinamica senza prefisso (`PREFIX ""`) con estensione `.xpl` chiamata esattamente **`win.xpl`**.
