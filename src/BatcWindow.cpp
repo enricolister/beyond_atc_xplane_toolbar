@@ -69,6 +69,9 @@ BatcWindow::BatcWindow(BatcClient& client)
 
     vrEnabled_ = XPLMGetDatai(vrEnabledDataRef_) != 0;
     SetWindowPositioningMode(vrEnabled_ ? xplm_WindowVR : xplm_WindowPositionFree);
+    if (!vrEnabled_)
+        ensureOnScreen2D();
+
     XPLMRegisterFlightLoopCallback(vrModeFlightLoop, 1.0f, this);
     flightLoopRegistered_ = true;
 }
@@ -77,6 +80,43 @@ BatcWindow::~BatcWindow()
 {
     if (flightLoopRegistered_)
         XPLMUnregisterFlightLoopCallback(vrModeFlightLoop, this);
+}
+
+void BatcWindow::ensureOnScreen2D()
+{
+    if (vrEnabled_)
+        return;
+
+    int screenLeft = 0, screenTop = 0, screenRight = 0, screenBottom = 0;
+    XPLMGetScreenBoundsGlobal(&screenLeft, &screenTop, &screenRight, &screenBottom);
+
+    int winLeft = 0, winTop = 0, winRight = 0, winBottom = 0;
+    GetWindowGeometry(winLeft, winTop, winRight, winBottom);
+
+    const int width = std::max(400, winRight - winLeft);
+    const int height = std::max(350, winTop - winBottom);
+
+    const bool outOfBounds =
+        winRight <= screenLeft + 50 ||
+        winLeft >= screenRight - 50 ||
+        winTop <= screenBottom + 50 ||
+        winBottom >= screenTop - 50;
+
+    if (outOfBounds) {
+        const int newLeft = screenLeft + 80;
+        const int newTop = screenTop - 80;
+        SetWindowGeometry(newLeft, newTop, newLeft + width, newTop - height);
+    }
+}
+
+void BatcWindow::toggle()
+{
+    const bool willShow = !GetVisible();
+    SetVisible(willShow);
+    if (willShow) {
+        updateVrMode();
+        ensureOnScreen2D();
+    }
 }
 
 float BatcWindow::vrModeFlightLoop(float, float, int, void* refcon)
@@ -88,12 +128,20 @@ float BatcWindow::vrModeFlightLoop(float, float, int, void* refcon)
 
 void BatcWindow::updateVrMode()
 {
+    if (!vrEnabledDataRef_)
+        return;
+
     const bool vrEnabled = XPLMGetDatai(vrEnabledDataRef_) != 0;
     if (vrEnabled == vrEnabled_)
         return;
 
     vrEnabled_ = vrEnabled;
-    SetWindowPositioningMode(vrEnabled_ ? xplm_WindowVR : xplm_WindowPositionFree);
+    if (vrEnabled_) {
+        SetWindowPositioningMode(xplm_WindowVR);
+    } else {
+        SetWindowPositioningMode(xplm_WindowPositionFree);
+        ensureOnScreen2D();
+    }
 }
 
 void BatcWindow::buildInterface()
@@ -215,7 +263,6 @@ void BatcWindow::buildInterface()
     }
     if (!state.loadText.empty() && state.loadStage != "ready")
         ImGui::TextWrapped("%s", state.loadText.c_str());
-
 }
 
 void BatcWindow::drawFrequencyButtons(const BatcClient::State& state, bool com2)

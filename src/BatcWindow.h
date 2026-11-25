@@ -11,10 +11,13 @@ public:
     explicit BatcWindow(BatcClient& client);
     ~BatcWindow() override;
 
+    void toggle();
+
 protected:
     void buildInterface() override;
 
 private:
+    void ensureOnScreen2D();
     static float vrModeFlightLoop(float elapsedSinceLastCall,
                                   float elapsedSinceLastFlightLoop,
                                   int counter, void* refcon);

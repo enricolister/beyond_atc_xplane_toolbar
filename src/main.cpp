@@ -27,7 +27,7 @@ void toggleWindow()
         return;
     if (!gWindow)
         gWindow = std::make_unique<BatcWindow>(*gClient);
-    gWindow->SetVisible(!gWindow->GetVisible());
+    gWindow->toggle();
 }
 
 void menuHandler(void*, void* itemRef)
