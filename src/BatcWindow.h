@@ -17,6 +17,21 @@ protected:
     void buildInterface() override;
 
 private:
+    enum class Tab {
+        Home,
+        AtcLog,
+        Frequencies,
+        Settings
+    };
+
+    void drawTabs();
+    void drawHome(const BatcClient::State& state);
+    void drawAtcLog(const BatcClient::State& state);
+    void drawFrequencies(const BatcClient::State& state);
+    void drawSettings(const BatcClient::State& state);
+    void drawRadioStatus(const BatcClient::State& state);
+    void drawFooterOptions(const BatcClient::State& state);
+    void drawHeaderToggles(const BatcClient::State& state);
     void ensureOnScreen2D();
     static float vrModeFlightLoop(float elapsedSinceLastCall,
                                   float elapsedSinceLastFlightLoop,
@@ -30,4 +45,7 @@ private:
     bool scrollLogToBottom_ = false;
     bool vrEnabled_ = false;
     bool flightLoopRegistered_ = false;
+    Tab activeTab_ = Tab::AtcLog;
+    int voiceVolumeDraft_ = 100;
+    bool voiceVolumeInitialized_ = false;
 };

@@ -42,6 +42,11 @@ public:
         std::chrono::steady_clock::time_point lastPongAt{};
         bool autoTune = false;
         bool autoRespond = false;
+        bool showTraffic = true;
+        bool showCpdlc = true;
+        int voiceVolume = 100;
+        int premiumCharactersRemaining = 0;
+        int premiumCharactersMax = 0;
         std::string com1Facility;
         std::string com1Frequency;
         std::string com2Label;
@@ -90,6 +95,14 @@ public:
     void requestAtcLog();
     void requestFrequencies();
     void requestDatis();
+    void setAutoTune(bool enabled);
+    void setAutoRespond(bool enabled);
+    void setShowTraffic(bool enabled);
+    void setShowCpdlc(bool enabled);
+    void setVoiceVolume(int volume);
+    void startFlight(const std::string& mode);
+    void startTurnaround();
+    void quitToMenu();
     void sendResponse(const std::string& response);
     void sendPromptReply(const std::string& promptId, bool accepted);
     void setCom1Frequency(const std::string& frequency);
@@ -101,6 +114,7 @@ private:
     void enqueueCommand(std::string command);
     void processIncoming(const std::string& frame);
     void setConnected(bool connected);
+    void queueFrequencyRefresh(bool includeDatis);
 
     mutable std::mutex mutex_;
     std::condition_variable condition_;
@@ -111,6 +125,10 @@ private:
     std::thread worker_;
     std::atomic<bool> running_{false};
     bool settingsReceived_ = false;
+    bool frequenciesReceived_ = false;
+    bool loadReadySynchronized_ = false;
     std::chrono::steady_clock::time_point lastInbound_{};
     std::chrono::steady_clock::time_point lastSettingsRequest_{};
+    std::chrono::steady_clock::time_point lastFrequenciesRequest_{};
+    std::chrono::steady_clock::time_point lastPeriodicFrequencyRefresh_{};
 };

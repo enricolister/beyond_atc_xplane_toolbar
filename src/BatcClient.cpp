@@ -15,6 +15,8 @@ constexpr auto kConnectTimeout = std::chrono::seconds(8);
 constexpr auto kPingInterval = std::chrono::seconds(20);
 constexpr auto kDeadPeerTimeout = std::chrono::seconds(60);
 constexpr auto kSettingsRequestInterval = std::chrono::seconds(3);
+constexpr auto kFrequenciesRequestInterval = std::chrono::seconds(3);
+constexpr auto kPeriodicFrequencyRefreshInterval = std::chrono::seconds(10);
 constexpr std::size_t kMaxLogMessages = 500;
 
 bool startsWith(const std::string& text, const char* prefix)
@@ -58,6 +60,27 @@ std::string stringValue(const json& object, const char* key)
     if (it->is_string())
         return it->get<std::string>();
     return it->dump();
+}
+
+int integerValue(const json& object, const char* key, int defaultValue)
+{
+    const auto it = object.find(key);
+    if (it == object.end() || it->is_null())
+        return defaultValue;
+    if (it->is_number_integer())
+        return it->get<int>();
+    if (it->is_number_unsigned())
+        return it->get<int>();
+    if (it->is_number_float())
+        return static_cast<int>(it->get<double>());
+    if (it->is_string()) {
+        try {
+            return std::stoi(it->get<std::string>());
+        } catch (...) {
+            return defaultValue;
+        }
+    }
+    return defaultValue;
 }
 
 std::vector<std::string> splitActions(std::string payload)
@@ -148,6 +171,82 @@ void BatcClient::requestDatis()
     enqueueCommand("datis");
 }
 
+void BatcClient::setAutoTune(bool enabled)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        state_.autoTune = enabled;
+        outgoingCommands_.push_back(std::string("set_autotune: ") +
+                                    (enabled ? "true" : "false"));
+    }
+    condition_.notify_one();
+}
+
+void BatcClient::setAutoRespond(bool enabled)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        state_.autoRespond = enabled;
+        outgoingCommands_.push_back(std::string("set_autorespond: ") +
+                                    (enabled ? "true" : "false"));
+    }
+    condition_.notify_one();
+}
+
+void BatcClient::setShowTraffic(bool enabled)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (state_.showTraffic == enabled)
+            return;
+        state_.showTraffic = enabled;
+        state_.log.clear();
+        outgoingCommands_.push_back("atc_log");
+    }
+    condition_.notify_one();
+}
+
+void BatcClient::setShowCpdlc(bool enabled)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (state_.showCpdlc == enabled)
+            return;
+        state_.showCpdlc = enabled;
+        state_.log.clear();
+        outgoingCommands_.push_back("atc_log");
+    }
+    condition_.notify_one();
+}
+
+void BatcClient::setVoiceVolume(int volume)
+{
+    volume = std::max(0, std::min(100, volume));
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        state_.voiceVolume = volume;
+        const std::string payload =
+            json{{"key", "voiceVolume"}, {"value", volume}}.dump();
+        outgoingCommands_.push_back("set_setting: " + payload);
+    }
+    condition_.notify_one();
+}
+
+void BatcClient::startFlight(const std::string& mode)
+{
+    enqueueCommand("start_flight: " + mode);
+}
+
+void BatcClient::startTurnaround()
+{
+    enqueueCommand("turnaround");
+}
+
+void BatcClient::quitToMenu()
+{
+    enqueueCommand("quit_to_menu");
+}
+
 void BatcClient::sendResponse(const std::string& response)
 {
     sendAction(response);
@@ -186,6 +285,19 @@ void BatcClient::setConnected(bool connected)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     state_.connected = connected;
+    if (!connected) {
+        frequenciesReceived_ = false;
+        loadReadySynchronized_ = false;
+    }
+}
+
+void BatcClient::queueFrequencyRefresh(bool includeDatis)
+{
+    outgoingCommands_.push_back("frequencies");
+    if (includeDatis)
+        outgoingCommands_.push_back("datis");
+    lastFrequenciesRequest_ = Clock::now();
+    lastPeriodicFrequencyRefresh_ = lastFrequenciesRequest_;
 }
 
 void BatcClient::run()
@@ -208,8 +320,12 @@ void BatcClient::run()
                     state_.com1Facility = "No Station Tuned";
                     state_.com1Frequency.clear();
                     settingsReceived_ = false;
+                    frequenciesReceived_ = false;
+                    loadReadySynchronized_ = false;
                     lastInbound_ = Clock::now();
                     lastSettingsRequest_ = lastInbound_;
+                    lastFrequenciesRequest_ = lastInbound_;
+                    lastPeriodicFrequencyRefresh_ = lastInbound_;
                     outgoingCommands_.push_back("atc_log");
                     outgoingCommands_.push_back("datis");
                     outgoingCommands_.push_back("frequencies");
@@ -270,11 +386,23 @@ void BatcClient::run()
                 if (connected && state_.pongReceived &&
                     Clock::now() - lastInbound_ >= kDeadPeerTimeout)
                     shouldReconnect = true;
+                const auto requestTime = Clock::now();
                 if (connected && !settingsReceived_ &&
-                    Clock::now() - lastSettingsRequest_ >=
-                                     kSettingsRequestInterval) {
+                    requestTime - lastSettingsRequest_ >= kSettingsRequestInterval) {
                     commands.push_back("settings");
-                    lastSettingsRequest_ = Clock::now();
+                    lastSettingsRequest_ = requestTime;
+                }
+                if (connected && !frequenciesReceived_ &&
+                    requestTime - lastFrequenciesRequest_ >= kFrequenciesRequestInterval) {
+                    commands.push_back("frequencies");
+                    commands.push_back("datis");
+                    lastFrequenciesRequest_ = requestTime;
+                } else if (connected && state_.loadStage == "ready" &&
+                           requestTime - lastPeriodicFrequencyRefresh_ >=
+                               kPeriodicFrequencyRefreshInterval) {
+                    commands.push_back("frequencies");
+                    lastFrequenciesRequest_ = requestTime;
+                    lastPeriodicFrequencyRefresh_ = requestTime;
                 }
             }
 
@@ -295,6 +423,8 @@ void BatcClient::run()
         {
             std::lock_guard<std::mutex> lock(mutex_);
             state_.connected = false;
+            frequenciesReceived_ = false;
+            loadReadySynchronized_ = false;
         }
         socket.stop();
         if (running_.load()) {
@@ -321,6 +451,7 @@ void BatcClient::processIncoming(const std::string& frame)
 
     if (startsWith(frame, "ATC:")) {
         addLog("ATC", "ATC:");
+        queueFrequencyRefresh(true);
     } else if (startsWith(frame, "ATCTraffic:")) {
         addLog("ATCTraffic", "ATCTraffic:");
     } else if (startsWith(frame, "Player:")) {
@@ -332,6 +463,7 @@ void BatcClient::processIncoming(const std::string& frame)
     } else if (startsWith(frame, "CPDLC_Pilot:")) {
         addLog("CPDLC_Pilot", "CPDLC_Pilot:");
     } else if (startsWith(frame, "Facility:") || startsWith(frame, "COM1:")) {
+        const std::string previousFacility = state_.com1Facility;
         const auto value = startsWith(frame, "Facility:")
                                ? payloadAfter(frame, "Facility:")
                                : payloadAfter(frame, "COM1:");
@@ -351,6 +483,9 @@ void BatcClient::processIncoming(const std::string& frame)
                 state_.com1Frequency.back() == '\r' ||
                 state_.com1Frequency.back() == '\n'))
             state_.com1Frequency.pop_back();
+        if (startsWith(frame, "Facility:") &&
+            state_.com1Facility != previousFacility)
+            queueFrequencyRefresh(true);
     } else if (startsWith(frame, "Frequencies:")) {
         std::string payload = payloadAfter(frame, "Frequencies:");
         std::size_t pos = 0;
@@ -378,6 +513,7 @@ void BatcClient::processIncoming(const std::string& frame)
                 frequencies.push_back(std::move(frequency));
             }
             state_.frequencies = std::move(frequencies);
+            frequenciesReceived_ = true;
         } catch (const json::exception& error) {
             state_.lastProtocolError = error.what();
         }
@@ -467,8 +603,18 @@ void BatcClient::processIncoming(const std::string& frame)
     } else if (startsWith(frame, "Settings:")) {
         try {
             const auto value = json::parse(payloadAfter(frame, "Settings:"));
-            if (value.is_object())
+            if (value.is_object()) {
+                state_.voiceVolume =
+                    std::max(0, std::min(100, integerValue(value, "voiceVolume",
+                                                           state_.voiceVolume)));
+                state_.premiumCharactersMax =
+                    std::max(0, integerValue(value, "premiumUnitsMax",
+                                             state_.premiumCharactersMax));
+                state_.premiumCharactersRemaining =
+                    std::max(0, integerValue(value, "premiumUnits",
+                                             state_.premiumCharactersRemaining));
                 settingsReceived_ = true;
+            }
         } catch (const json::exception& error) {
             state_.lastProtocolError = error.what();
         }
@@ -483,6 +629,7 @@ void BatcClient::processIncoming(const std::string& frame)
         state_.callsign.clear();
         state_.shortCallsign.clear();
         state_.loadStage = "loading";
+        loadReadySynchronized_ = false;
         state_.loadText = "Loading Flight...";
         state_.loadProgress = -1.0;
         state_.promptId.clear();
@@ -493,11 +640,30 @@ void BatcClient::processIncoming(const std::string& frame)
             const auto value = startsWith(frame, "LoadState:")
                                    ? json::parse(payloadAfter(frame, "LoadState:"))
                                    : json::parse(payloadAfter(frame, "Loading:"));
+            const std::string previousStage = state_.loadStage;
             state_.loadStage = value.value("stage", std::string("ready"));
             state_.loadText = value.value("text", std::string{});
             state_.loadProgress = value.value("pct", -1.0);
             state_.vfrAvailable = jsonBool(value, "vfr");
             state_.loggedIn = jsonBool(value, "loggedIn", true);
+            if (value.contains("premiumUnitsMax"))
+                state_.premiumCharactersMax =
+                    std::max(0, integerValue(value, "premiumUnitsMax",
+                                             state_.premiumCharactersMax));
+            if (value.contains("premiumUnits"))
+                state_.premiumCharactersRemaining =
+                    std::max(0, integerValue(value, "premiumUnits",
+                                             state_.premiumCharactersRemaining));
+            if (state_.loadStage == "ready") {
+                if (previousStage != "ready" || !loadReadySynchronized_) {
+                    queueFrequencyRefresh(true);
+                    outgoingCommands_.push_back("settings");
+                    lastSettingsRequest_ = Clock::now();
+                }
+                loadReadySynchronized_ = true;
+            } else {
+                loadReadySynchronized_ = false;
+            }
         } catch (const json::exception& error) {
             state_.lastProtocolError = error.what();
             state_.loadStage = "ready";
