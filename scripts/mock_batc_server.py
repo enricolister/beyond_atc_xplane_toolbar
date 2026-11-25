@@ -23,19 +23,25 @@ async def handler(websocket):
             if message == "ping":
                 await websocket.send("Pong: ok")
             elif message == "settings":
-                # Campi minimi richiesti per confermare la ricezione e fermare il polling
                 await websocket.send("Settings: " + json.dumps({
                     "autoRespond": False,
                     "autoTune": False,
                     "displayPtt": True
                 }))
             elif message.startswith("set_action:"):
-                chosen = message.split(":", 1).strip()
+                chosen = message.split(":", 1)[1].strip()
                 await websocket.send(f"Player: {chosen}")
                 await websocket.send("Actions: []")
             elif message.startswith("set_frequency:"):
-                freq = message.split(":", 1).strip()
+                freq = message.split(":", 1)[1].strip()
                 await websocket.send(f"Facility: Tuned Station|{freq}")
+            elif message.startswith("set_frequency_com2:"):
+                freq = message.split(":", 1)[1].strip()
+                await websocket.send("COM2: " + json.dumps({
+                    "label": "Tuned COM2",
+                    "frequency": freq,
+                    "monitor": True
+                }))
     except websockets.exceptions.ConnectionClosed:
         print("[MOCK BATC] Client disconnesso.", flush=True)
 

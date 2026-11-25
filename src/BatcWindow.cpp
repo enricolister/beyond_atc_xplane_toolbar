@@ -55,7 +55,7 @@ float wrappedTextHeight(const std::string& text, float availableWidth)
 } // namespace
 
 BatcWindow::BatcWindow(BatcClient& client)
-    : ImgWindow(80, 760, 760, 80, xplm_WindowDecorationSelfDecoratedResizable),
+    : ImgWindow(80, 760, 760, 80, xplm_WindowDecorationRoundRectangle),
       client_(client)
 {
     SetWindowTitle("BeyondATC Toolbar");
@@ -132,7 +132,7 @@ void BatcWindow::buildInterface()
     const ImVec2 contentAvailable = ImGui::GetContentRegionAvail();
     const float itemSpacingY = ImGui::GetStyle().ItemSpacing.y;
     float footerHeight = itemSpacingY + ImGui::GetTextLineHeightWithSpacing() +
-                         88.0f + itemSpacingY;
+                         104.0f + itemSpacingY;
 
     if (!state.promptId.empty()) {
         footerHeight += wrappedTextHeight(state.promptText, contentAvailable.x);
@@ -142,7 +142,8 @@ void BatcWindow::buildInterface()
         const float noWidth = std::min(getButtonWidth(noLabel), contentAvailable.x);
         const int buttonRows =
             yesWidth + ImGui::GetStyle().ItemSpacing.x + noWidth <= contentAvailable.x ? 1 : 2;
-        footerHeight += buttonRows * ImGui::GetFrameHeightWithSpacing();
+        footerHeight += buttonRows *
+                        (ImGui::GetTextLineHeight() + 12.0f + itemSpacingY);
     }
     footerHeight += wrappedTextHeight(state.errorText, contentAvailable.x);
     if (!state.loadText.empty() && state.loadStage != "ready")
@@ -164,9 +165,11 @@ void BatcWindow::buildInterface()
     ImGui::EndChild();
 
     ImGui::TextUnformatted("Pilot responses / actions");
-    if (ImGui::BeginChild("##actions", ImVec2(0.0f, 88.0f), true)) {
+    if (ImGui::BeginChild("##actions", ImVec2(0.0f, 104.0f), true)) {
         const float availableWidth = ImGui::GetContentRegionAvail().x;
         float rowWidth = 0.0f;
+        ImGui::PushStyleVar(
+            ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 6.0f));
         for (const auto& action : state.actions) {
             const float desiredWidth = getButtonWidth(action);
             const float buttonWidth =
@@ -178,6 +181,7 @@ void BatcWindow::buildInterface()
             showButtonTooltipIfTruncated(action, desiredWidth, buttonWidth);
             ImGui::PopID();
         }
+        ImGui::PopStyleVar();
     }
     ImGui::EndChild();
 
@@ -187,6 +191,8 @@ void BatcWindow::buildInterface()
         const std::string noLabel = state.promptNoLabel.empty() ? "No" : state.promptNoLabel;
         const float availableWidth = ImGui::GetContentRegionAvail().x;
         float rowWidth = 0.0f;
+        ImGui::PushStyleVar(
+            ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 6.0f));
         const float yesWidth = positionWrappedButton(
             rowWidth, availableWidth, getButtonWidth(yesLabel));
         if (ImGui::Button(yesLabel.c_str(), ImVec2(yesWidth, 0.0f)))
@@ -199,6 +205,7 @@ void BatcWindow::buildInterface()
         if (ImGui::Button(noLabel.c_str(), ImVec2(noWidth, 0.0f)))
             client_.sendPromptReply(state.promptId, false);
         showButtonTooltipIfTruncated(noLabel, getButtonWidth(noLabel), noWidth);
+        ImGui::PopStyleVar();
     }
 
     if (!state.errorText.empty()) {
@@ -233,7 +240,7 @@ void BatcWindow::drawFrequencyButtons(const BatcClient::State& state, bool com2)
         ImGui::PushID(frequency.type.c_str());
         ImGui::PushID(frequency.frequency.c_str());
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
-                            ImVec2(ImGui::GetStyle().FramePadding.x, 0.0f));
+                            ImVec2(ImGui::GetStyle().FramePadding.x, 6.0f));
         if (ImGui::Button(label.c_str(), ImVec2(buttonWidth, 0.0f))) {
             if (com2)
                 client_.setCom2Frequency(frequency.frequency);
