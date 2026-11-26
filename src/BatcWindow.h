@@ -6,6 +6,8 @@
 #include "ImgWindow.h"
 #include <XPLMDataAccess.h>
 
+extern const char gBatcVersion[];
+
 class BatcWindow final : public ImgWindow {
 public:
     explicit BatcWindow(BatcClient& client);
@@ -46,6 +48,7 @@ private:
     bool vrEnabled_ = false;
     bool flightLoopRegistered_ = false;
     Tab activeTab_ = Tab::AtcLog;
+    std::string lastObservedLoadStage_;
     int voiceVolumeDraft_ = 100;
     bool voiceVolumeInitialized_ = false;
 };

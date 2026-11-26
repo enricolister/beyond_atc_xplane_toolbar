@@ -10,6 +10,8 @@
 #include <XPLMUtilities.h>
 #include <XPLMMenus.h>
 
+const char gBatcVersion[] = "V.2.1";
+
 PLUGIN_API void XPluginDisable(void);
 
 namespace {
