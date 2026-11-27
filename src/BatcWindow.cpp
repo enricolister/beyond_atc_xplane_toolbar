@@ -11,7 +11,9 @@
 #include <XPLMUtilities.h>
 
 namespace {
-constexpr float versionFontSize = 12.0f;
+constexpr float versionFontSize = 14.0f;
+constexpr float buttonExtraVerticalSpace = 4.0f;
+constexpr float buttonTextVerticalAlignment = 0.30f;
 
 bool containsCaseInsensitive(const std::string& text, const char* value)
 {
@@ -95,6 +97,48 @@ float getButtonWidth(const std::string& label)
     return textSize.x + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
 
+float paddedButtonHeight()
+{
+    return ImGui::GetFrameHeight() + buttonExtraVerticalSpace;
+}
+
+bool paddedButton(const char* label, float width = 0.0f)
+{
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImGui::PushStyleVar(
+        ImGuiStyleVar_ButtonTextAlign,
+        ImVec2(style.ButtonTextAlign.x, buttonTextVerticalAlignment));
+    const bool clicked =
+        ImGui::Button(label, ImVec2(width, paddedButtonHeight()));
+    ImGui::PopStyleVar();
+    return clicked;
+}
+
+bool drawFlightStartButton(const char* label, const ImVec2& size, bool disabled)
+{
+    if (!disabled)
+        return ImGui::Button(label, size);
+
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(size);
+    const ImVec2 max(min.x + size.x, min.y + size.y);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImVec4 disabledColor = style.Colors[ImGuiCol_Button];
+    disabledColor.x *= 0.55f;
+    disabledColor.y *= 0.55f;
+    disabledColor.z *= 0.55f;
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    drawList->AddRectFilled(min, max, ImGui::GetColorU32(disabledColor),
+                            style.FrameRounding);
+
+    const ImVec2 textSize = ImGui::CalcTextSize(label);
+    drawList->AddText(
+        ImVec2(min.x + (size.x - textSize.x) * 0.5f,
+               min.y + (size.y - textSize.y) * 0.5f),
+        ImGui::GetColorU32(ImGuiCol_TextDisabled), label);
+    return false;
+}
+
 float actionVerticalGap()
 {
     return ImGui::GetTextLineHeight() * 0.25f;
@@ -144,7 +188,7 @@ float actionsPanelHeight(const BatcClient::State& state, float availableWidth)
     }
 
     return style.WindowPadding.y * 2.0f + 2.0f +
-           static_cast<float>(rows) * ImGui::GetFrameHeight() +
+           static_cast<float>(rows) * paddedButtonHeight() +
            static_cast<float>(rows - 1) * style.ItemSpacing.y +
            style.ItemSpacing.y +
            (state.actions.empty() ? 0.0f : extraVerticalSpacing) +
@@ -364,7 +408,19 @@ void BatcWindow::updateVrMode()
 
 void BatcWindow::buildInterface()
 {
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
     const auto state = client_.snapshot();
+    if (!state.connected) {
+        flightStartPending_ = false;
+        flightStartStage_.clear();
+    } else if (flightStartPending_ &&
+               state.loadStage != flightStartStage_) {
+        flightStartStage_ = state.loadStage;
+        if (state.loadStage == "menu" || state.loadStage == "ready") {
+            flightStartPending_ = false;
+            flightStartStage_.clear();
+        }
+    }
 
     drawTabs();
 
@@ -404,6 +460,7 @@ void BatcWindow::buildInterface()
                windowPos.y + windowSize.y - padding.y - textSize.y -
                    ImGui::GetStyle().FramePadding.y),
         ImGui::GetColorU32(ImGuiCol_TextDisabled), gBatcVersion);
+    ImGui::PopStyleVar();
 }
 
 void BatcWindow::drawTabs()
@@ -501,6 +558,7 @@ void BatcWindow::drawHome(const BatcClient::State& state)
     const ImVec2 available = ImGui::GetContentRegionAvail();
     const ImGuiStyle& style = ImGui::GetStyle();
     const float spacing = style.ItemSpacing.y;
+    const float loadStatusGap = ImGui::GetTextLineHeight() * 0.75f;
     const float primaryButtonHeight = homePrimaryButtonHeight();
     const float secondaryButtonHeight = ImGui::GetFrameHeight() * 1.7f;
     const char* disconnectedMessage =
@@ -516,11 +574,12 @@ void BatcWindow::drawHome(const BatcClient::State& state)
         if (state.loadStage != "ready" && state.vfrAvailable)
             blockHeight += spacing + secondaryButtonHeight;
         if (state.loadStage != "ready" && !state.loadText.empty()) {
-            blockHeight += spacing +
+            const float maxTextWidth =
+                std::max(1.0f, available.x - style.WindowPadding.x * 2.0f);
+            blockHeight += loadStatusGap +
                            ImGui::CalcTextSize(
                                state.loadText.c_str(), nullptr, false,
-                               std::max(1.0f, available.x -
-                                                  style.WindowPadding.x * 2.0f)).y;
+                               maxTextWidth).y;
         }
     }
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
@@ -566,25 +625,42 @@ void BatcWindow::drawHome(const BatcClient::State& state)
     const float buttonWidth =
         std::max(1.0f, std::min(360.0f,
                                 available.x - style.WindowPadding.x * 2.0f));
+    const bool flightButtonsDisabled =
+        flightStartPending_ || state.loadStage != "menu";
     ImGui::SetCursorPosX(std::max(style.WindowPadding.x,
                                   (available.x - buttonWidth) * 0.5f));
-    if (ImGui::Button("Start a flight / Simbrief",
-                      ImVec2(buttonWidth, primaryButtonHeight))) {
-        client_.startFlight(state.vfrAvailable ? "VFR_SIMBRIEF" : "IFR");
+    if (drawFlightStartButton("IFR / Simbrief",
+                              ImVec2(buttonWidth, primaryButtonHeight),
+                              flightButtonsDisabled)) {
+        flightStartPending_ = true;
+        flightStartStage_ = state.loadStage;
+        client_.startFlight("IFR");
     }
 
     if (state.vfrAvailable) {
         ImGui::Dummy(ImVec2(0.0f, spacing));
         ImGui::SetCursorPosX(std::max(style.WindowPadding.x,
                                       (available.x - buttonWidth) * 0.5f));
-        if (ImGui::Button("Start VFR / MSFS",
-                          ImVec2(buttonWidth, secondaryButtonHeight)))
-            client_.startFlight("VFR_MSFS");
+        if (drawFlightStartButton("VFR",
+                                  ImVec2(buttonWidth, secondaryButtonHeight),
+                                  flightButtonsDisabled)) {
+            flightStartPending_ = true;
+            flightStartStage_ = state.loadStage;
+            client_.startFlight("VFR_SIMBRIEF");
+        }
     }
     if (!state.loadText.empty()) {
-        ImGui::Dummy(ImVec2(0.0f, spacing));
-        ImGui::SetCursorPosX(style.WindowPadding.x);
+        ImGui::Dummy(ImVec2(0.0f, loadStatusGap));
+        const float maxTextWidth =
+            std::max(1.0f, available.x - style.WindowPadding.x * 2.0f);
+        const ImVec2 textSize = ImGui::CalcTextSize(
+            state.loadText.c_str(), nullptr, false, maxTextWidth);
+        const float textX = std::max(
+            style.WindowPadding.x, (available.x - textSize.x) * 0.5f);
+        ImGui::SetCursorPosX(textX);
+        ImGui::PushTextWrapPos(textX + textSize.x);
         ImGui::TextWrapped("%s", state.loadText.c_str());
+        ImGui::PopTextWrapPos();
     }
 }
 
@@ -800,7 +876,7 @@ void BatcWindow::drawAtcLog(const BatcClient::State& state)
                     ImGui::Dummy(ImVec2(0.0f, verticalGap));
                 const float buttonWidth =
                     positionWrappedButton(rowWidth, availableWidth, desiredWidth);
-                if (ImGui::Button(action.c_str(), ImVec2(buttonWidth, 0.0f)))
+                if (paddedButton(action.c_str(), buttonWidth))
                     client_.sendResponse(action);
                 rowWidth += buttonWidth;
             }
@@ -922,7 +998,7 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
                 style.WindowPadding.y * 2.0f + 2.0f + style.ItemSpacing.y +
                 ImGui::GetTextLineHeightWithSpacing() +
                 static_cast<float>(entries.size()) *
-                    (ImGui::GetFrameHeight() + style.ItemSpacing.y);
+                    (paddedButtonHeight() + style.ItemSpacing.y);
             if (!datisText.empty()) {
                 categoryHeight += style.ItemSpacing.y * 3.0f +
                                   wrappedTextHeight(datisText, wrappedWidth);
@@ -935,10 +1011,10 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
                                                   ? " [" + frequency->cpdlcLogonCode + "]"
                                                   : "");
                     ImGui::PushID(frequency->frequency.c_str());
-                    if (ImGui::Button(base.c_str()))
+                    if (paddedButton(base.c_str()))
                         client_.setCom1Frequency(frequency->frequency);
                     ImGui::SameLine();
-                    if (ImGui::Button("COM2"))
+                    if (paddedButton("COM2"))
                         client_.setCom2Frequency(frequency->frequency);
                     if (!frequency->runways.empty()) {
                         ImGui::SameLine();
@@ -966,13 +1042,15 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
                 vfr.push_back(&frequency);
         }
         for (const auto* frequency : vfr) {
-            if (ImGui::Button((frequency->name.empty() ? "VFR Service" : frequency->name).c_str()))
+            const std::string label =
+                frequency->name.empty() ? "VFR Service" : frequency->name;
+            if (paddedButton(label.c_str()))
                 client_.setCom1Frequency(frequency->frequency);
         }
         if (!center.empty()) {
             ImGui::TextDisabled("Center");
             for (const auto* frequency : center) {
-                if (ImGui::Button(frequency->frequency.c_str()))
+                if (paddedButton(frequency->frequency.c_str()))
                     client_.setCom1Frequency(frequency->frequency);
             }
         }
@@ -1067,16 +1145,12 @@ void BatcWindow::drawFrequencyButtons(const BatcClient::State& state, bool com2)
         ImGui::PushID(frequency.airport.c_str());
         ImGui::PushID(frequency.type.c_str());
         ImGui::PushID(frequency.frequency.c_str());
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
-                            ImVec2(ImGui::GetStyle().FramePadding.x,
-                                   ImGui::GetStyle().FramePadding.y));
-        if (ImGui::Button(label.c_str(), ImVec2(buttonWidth, 0.0f))) {
+        if (paddedButton(label.c_str(), buttonWidth)) {
             if (com2)
                 client_.setCom2Frequency(frequency.frequency);
             else
                 client_.setCom1Frequency(frequency.frequency);
         }
-        ImGui::PopStyleVar();
         rowWidth += buttonWidth;
         showButtonTooltipIfTruncated(label, desiredWidth, buttonWidth);
         ImGui::PopID();

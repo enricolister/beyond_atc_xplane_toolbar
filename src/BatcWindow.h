@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 
 #include "BatcClient.h"
 #include "ImgWindow.h"
@@ -47,8 +48,10 @@ private:
     bool scrollLogToBottom_ = false;
     bool vrEnabled_ = false;
     bool flightLoopRegistered_ = false;
+    bool flightStartPending_ = false;
     Tab activeTab_ = Tab::AtcLog;
     std::string lastObservedLoadStage_;
+    std::string flightStartStage_;
     int voiceVolumeDraft_ = 100;
     bool voiceVolumeInitialized_ = false;
 };
