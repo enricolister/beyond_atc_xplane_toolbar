@@ -11,6 +11,8 @@
 #include <XPLMUtilities.h>
 
 namespace {
+constexpr float versionFontSize = 12.0f;
+
 bool containsCaseInsensitive(const std::string& text, const char* value)
 {
     const std::string needle(value);
@@ -40,6 +42,34 @@ std::string com2StatusText(const BatcClient::State& state)
         return "Radio Off";
     return (state.com2Label.empty() ? "--" : state.com2Label) +
            (state.com2Frequency.empty() ? "" : " " + state.com2Frequency);
+}
+
+bool commsBusy(const BatcClient::State& state)
+{
+    return state.commsMode != "ready" && state.commsMode != "traffic";
+}
+
+std::string commsStatusText(const BatcClient::State& state)
+{
+    if (!state.commsText.empty())
+        return state.commsText;
+    if (state.commsMode == "speaking")
+        return "Speaking...";
+    if (state.commsMode == "awaiting")
+        return "Awaiting response...";
+    if (state.commsMode == "processing")
+        return "Processing...";
+    if (state.commsMode == "queued")
+        return "Queued...";
+    return state.commsMode.empty() ? "Processing..." : state.commsMode;
+}
+
+float versionFooterReservation()
+{
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float versionScale = versionFontSize / ImGui::GetFontSize();
+    const float versionHeight = ImGui::GetTextLineHeight() * versionScale;
+    return versionHeight + style.FramePadding.y + style.ItemSpacing.y;
 }
 
 float radioStatusHeight(const BatcClient::State& state, float availableWidth)
@@ -359,7 +389,6 @@ void BatcWindow::buildInterface()
         }
     }
 
-    constexpr float versionFontSize = 8.5f;
     const ImFont* versionFont = ImGui::GetFont();
     const float versionScale = versionFontSize / ImGui::GetFontSize();
     ImVec2 textSize = ImGui::CalcTextSize(gBatcVersion);
@@ -740,7 +769,18 @@ void BatcWindow::drawAtcLog(const BatcClient::State& state)
 
     ImGui::TextDisabled("Pilot responses / Actions");
     if (ImGui::BeginChild("##actions", ImVec2(0.0f, actionsHeight), true)) {
-        if (state.actions.empty()) {
+        if (commsBusy(state)) {
+            const std::string status = commsStatusText(state);
+            const ImVec2 textSize = ImGui::CalcTextSize(status.c_str());
+            const ImVec2 contentSize = ImGui::GetContentRegionAvail();
+            const ImGuiStyle& style = ImGui::GetStyle();
+            ImGui::SetCursorPos(ImVec2(
+                style.WindowPadding.x +
+                    std::max(0.0f, (contentSize.x - textSize.x) * 0.5f),
+                style.WindowPadding.y +
+                    std::max(0.0f, (contentSize.y - textSize.y) * 0.5f)));
+            ImGui::TextUnformatted(status.c_str());
+        } else if (state.actions.empty()) {
             ImGui::TextDisabled("No Actions");
         } else {
             const float availableWidth = ImGui::GetContentRegionAvail().x;
@@ -827,9 +867,10 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
     }
     ImGui::Separator();
 
+    const ImGuiStyle& style = ImGui::GetStyle();
     const float radioFooterHeight =
         radioStatusHeight(state, ImGui::GetContentRegionAvail().x) +
-        ImGui::GetStyle().ItemSpacing.y * 2.0f;
+        style.ItemSpacing.y * 2.0f + versionFooterReservation();
     const float available =
         ImGui::GetContentRegionAvail().y - radioFooterHeight;
     if (ImGui::BeginChild("##frequency-list",

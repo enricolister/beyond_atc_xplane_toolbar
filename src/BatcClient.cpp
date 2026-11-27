@@ -628,6 +628,8 @@ void BatcClient::processIncoming(const std::string& frame)
         state_.com2Frequency.clear();
         state_.callsign.clear();
         state_.shortCallsign.clear();
+        state_.commsMode = "ready";
+        state_.commsText.clear();
         state_.loadStage = "loading";
         loadReadySynchronized_ = false;
         state_.loadText = "Loading Flight...";
