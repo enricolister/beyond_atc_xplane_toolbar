@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <fstream>
 #include <memory>
 #include <string>
 
@@ -10,7 +11,7 @@
 #include <XPLMUtilities.h>
 #include <XPLMMenus.h>
 
-const char gBatcVersion[] = "V.2.1";
+const char gBatcVersion[] = "V.0.9.0";
 
 PLUGIN_API void XPluginDisable(void);
 
@@ -22,6 +23,46 @@ XPLMCommandRef gToggleCommand = nullptr;
 XPLMCommandRef gRegisteredToggleCommand = nullptr;
 bool gEnabled = false;
 char gMenuItemRef = 0;
+
+void initializeFontAtlas()
+{
+    if (ImgWindow::sFontAtlas)
+        return;
+
+    auto atlas = std::make_shared<ImgFontAtlas>();
+    auto loadFont = [&atlas](const std::string& path) {
+        std::ifstream fontFile(path.c_str(), std::ios::binary);
+        if (!fontFile)
+            return false;
+        return atlas->AddFontFromFileTTF(path.c_str(), 16.5f) != nullptr;
+    };
+
+    char systemPath[512] = {};
+    XPLMGetSystemPath(systemPath);
+    std::string xplaneFontPath(systemPath);
+    if (!xplaneFontPath.empty()) {
+        const char last = xplaneFontPath[xplaneFontPath.size() - 1];
+        if (last != '\\' && last != '/')
+            xplaneFontPath += '\\';
+        xplaneFontPath += "Resources\\fonts\\Roboto-Regular.ttf";
+    }
+
+    bool loaded = !xplaneFontPath.empty() && loadFont(xplaneFontPath);
+    if (!loaded)
+        loaded = loadFont("C:\\Windows\\Fonts\\segoeui.ttf");
+
+    if (!loaded) {
+        ImFontConfig config;
+        config.SizePixels = 16.5f;
+        loaded = atlas->AddFontDefault(&config) != nullptr;
+    }
+
+    if (loaded && atlas->getAtlas()->Fonts.Size > 0) {
+        ImgWindow::sFontAtlas = std::move(atlas);
+    } else {
+        XPLMDebugString("BeyondATC Toolbar: unable to load an ImGui font\n");
+    }
+}
 
 void toggleWindow()
 {
@@ -104,6 +145,7 @@ PLUGIN_API int XPluginEnable(void)
 {
     if (gEnabled)
         return 1;
+    initializeFontAtlas();
     gClient = std::make_unique<BatcClient>();
     gWindow = std::make_unique<BatcWindow>(*gClient);
     gWindow->SetVisible(false);

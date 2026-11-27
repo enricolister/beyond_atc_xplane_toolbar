@@ -75,6 +75,12 @@ La stessa finestra ImGui è utilizzata sia in 2D che in VR: con `XPLMDisplay` o 
 un secondo livello UI. Markup, gerarchia e stile MSFS restano un riferimento funzionale/visivo;
 la UI viene ricostruita in ImGui.
 
+Il plugin prepara una singola `ImgFontAtlas` condivisa prima di creare la finestra: prova a
+caricare `Resources/fonts/Roboto-Regular.ttf` dalla directory X-Plane a 16.5 px, quindi usa
+Segoe UI di Windows e infine il font predefinito ImGui. L'atlas condiviso evita di duplicare i
+dati del font al disable/enable del plugin; `ImgWindow` lo associa al contesto ImGui e crea la
+texture dell'atlas prima del rendering.
+
 ### Threading e accesso alle API
 
 Il client IXWebSocket deve operare su un thread di rete separato (`std::thread`), cosi` le
