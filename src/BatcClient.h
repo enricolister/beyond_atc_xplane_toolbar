@@ -72,6 +72,7 @@ public:
         std::string commsText;
         std::string progressFrom;
         std::string progressTo;
+        double progressPercent = -1.0;
         std::string lastProtocolError;
         std::vector<LogMessage> log;
         std::vector<Frequency> frequencies;

@@ -634,6 +634,9 @@ void BatcClient::processIncoming(const std::string& frame)
         loadReadySynchronized_ = false;
         state_.loadText = "Loading Flight...";
         state_.loadProgress = -1.0;
+        state_.progressFrom.clear();
+        state_.progressTo.clear();
+        state_.progressPercent = -1.0;
         state_.promptId.clear();
         pendingDatis_.clear();
         state_.datis.clear();
@@ -726,16 +729,18 @@ void BatcClient::processIncoming(const std::string& frame)
     } else if (startsWith(frame, "Progress:")) {
         const auto payload = payloadAfter(frame, "Progress:");
         if (payload.empty()) {
-            state_.loadProgress = -1.0;
+            state_.progressFrom.clear();
+            state_.progressTo.clear();
+            state_.progressPercent = -1.0;
         } else {
             try {
                 const auto value = json::parse(payload);
-                state_.loadProgress = value.value("pct", -1.0);
+                state_.progressPercent = value.value("pct", -1.0);
                 state_.progressFrom = value.value("from", std::string{});
                 state_.progressTo = value.value("to", std::string{});
             } catch (const json::exception& error) {
                 state_.lastProtocolError = error.what();
-                state_.loadProgress = -1.0;
+                state_.progressPercent = -1.0;
             }
         }
     } else if (startsWith(frame, "Pong:")) {

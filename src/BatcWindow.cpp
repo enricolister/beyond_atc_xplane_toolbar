@@ -410,6 +410,7 @@ void BatcWindow::buildInterface()
 {
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
     const auto state = client_.snapshot();
+    updateFrequencyAirportSelection(state);
     if (!state.connected) {
         flightStartPending_ = false;
         flightStartStage_.clear();
@@ -461,6 +462,40 @@ void BatcWindow::buildInterface()
                    ImGui::GetStyle().FramePadding.y),
         ImGui::GetColorU32(ImGuiCol_TextDisabled), gBatcVersion);
     ImGui::PopStyleVar();
+}
+
+void BatcWindow::updateFrequencyAirportSelection(
+    const BatcClient::State& state)
+{
+    if (state.progressFrom.empty() || state.progressTo.empty() ||
+        state.progressFrom == state.progressTo) {
+        observedProgressFrom_.clear();
+        observedProgressTo_.clear();
+        selectedFrequencyAirport_.clear();
+        previousProgressPercent_ = -1.0;
+        progressThresholdHandled_ = false;
+        return;
+    }
+
+    if (state.progressFrom != observedProgressFrom_ ||
+        state.progressTo != observedProgressTo_) {
+        observedProgressFrom_ = state.progressFrom;
+        observedProgressTo_ = state.progressTo;
+        selectedFrequencyAirport_ =
+            state.progressPercent >= 50.0 ? state.progressTo : state.progressFrom;
+        previousProgressPercent_ = state.progressPercent;
+        progressThresholdHandled_ = state.progressPercent >= 50.0;
+        return;
+    }
+
+    if (!progressThresholdHandled_ && previousProgressPercent_ < 50.0 &&
+        state.progressPercent >= 50.0) {
+        if (selectedFrequencyAirport_ == state.progressFrom)
+            selectedFrequencyAirport_ = state.progressTo;
+        progressThresholdHandled_ = true;
+    }
+    if (state.progressPercent >= 0.0)
+        previousProgressPercent_ = state.progressPercent;
 }
 
 void BatcWindow::drawTabs()
@@ -901,37 +936,47 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
     ImGui::TextUnformatted(callsign.c_str());
     ImGui::Dummy(ImVec2(0.0f, ImGui::GetStyle().ItemSpacing.y));
 
-    std::string selectedAirport;
+    auto isAirportFrequency = [](const BatcClient::Frequency& frequency) {
+        return frequency.type != "Center" && frequency.type != "VFR" &&
+               frequency.type != "None" && !frequency.airport.empty();
+    };
+    auto hasAirportFrequencies = [&](const std::string& airport) {
+        return std::find_if(
+                   state.frequencies.begin(), state.frequencies.end(),
+                   [&](const BatcClient::Frequency& frequency) {
+                       return isAirportFrequency(frequency) &&
+                              frequency.airport == airport;
+                   }) != state.frequencies.end();
+    };
+    if (selectedFrequencyAirport_.empty() ||
+        (!hasAirportFrequencies(selectedFrequencyAirport_) &&
+         selectedFrequencyAirport_ != state.progressFrom &&
+         selectedFrequencyAirport_ != state.progressTo)) {
+        selectedFrequencyAirport_ =
+            hasAirportFrequencies(state.progressFrom)
+                ? state.progressFrom
+                : (hasAirportFrequencies(state.progressTo)
+                       ? state.progressTo
+                       : std::string{});
+        if (selectedFrequencyAirport_.empty()) {
+            for (const auto& frequency : state.frequencies) {
+                if (isAirportFrequency(frequency)) {
+                    selectedFrequencyAirport_ = frequency.airport;
+                    break;
+                }
+            }
+        }
+    }
+    const std::string selectedAirport = selectedFrequencyAirport_;
     std::string selectedName;
     for (const auto& frequency : state.frequencies) {
-        if (frequency.type == "Center" || frequency.type == "VFR" ||
-            frequency.type == "None")
-            continue;
-        if (!selectedAirport.empty() && selectedAirport != frequency.airport)
-            continue;
-        if (selectedAirport.empty()) {
-            selectedAirport = frequency.airport;
+        if (isAirportFrequency(frequency) &&
+            frequency.airport == selectedAirport) {
             selectedName = frequency.airportName;
-            if (!state.progressFrom.empty() &&
-                frequency.airport == state.progressFrom) {
-                selectedAirport = frequency.airport;
-                selectedName = frequency.airportName;
-                break;
-            }
+            break;
         }
     }
-    if (selectedAirport.empty()) {
-        for (const auto& frequency : state.frequencies) {
-            if (frequency.type != "Center" && frequency.type != "VFR" &&
-                frequency.type != "None" &&
-                !frequency.airport.empty()) {
-                selectedAirport = frequency.airport;
-                selectedName = frequency.airportName;
-                break;
-            }
-        }
-    }
-
+    const float airportHeaderY = ImGui::GetCursorPosY();
     if (!selectedAirport.empty() || !selectedName.empty()) {
         const std::string header = selectedAirport +
                                    (selectedName.empty() ? "" : " - " + selectedName);
@@ -940,6 +985,54 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
     } else {
         ImGui::TextColored(ImVec4(0.55f, 0.78f, 1.0f, 1.0f),
                            "No airport facility selected");
+    }
+
+    if (!state.progressFrom.empty() && !state.progressTo.empty() &&
+        state.progressFrom != state.progressTo) {
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const float departureWidth = getButtonWidth(state.progressFrom);
+        const float arrivalWidth = getButtonWidth(state.progressTo);
+        const float buttonGroupWidth = departureWidth + spacing + arrivalWidth;
+        const float contentRight = ImGui::GetWindowContentRegionMax().x;
+        const float buttonsStart = std::max(
+            ImGui::GetStyle().WindowPadding.x, contentRight - buttonGroupWidth);
+        const bool buttonsOnHeaderLine =
+            buttonsStart >= ImGui::GetCursorPosX() + spacing;
+        if (buttonsOnHeaderLine) {
+            ImGui::SameLine(buttonsStart);
+            ImGui::SetCursorPosY(
+                airportHeaderY +
+                (ImGui::GetTextLineHeight() - paddedButtonHeight()) * 0.5f);
+        } else {
+            ImGui::SetCursorPosX(buttonsStart);
+        }
+
+        auto airportButton = [&](const std::string& airport, float width) {
+            const bool selected = selectedAirport == airport;
+            const ImVec4 buttonColor =
+                selected ? ImVec4(0.69f, 0.32f, 0.78f, 1.0f)
+                         : ImVec4(0.52f, 0.25f, 0.63f, 1.0f);
+            ImGui::PushID(airport.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Button, buttonColor);
+            ImGui::PushStyleColor(
+                ImGuiCol_ButtonHovered,
+                ImVec4(std::min(1.0f, buttonColor.x + 0.10f),
+                       std::min(1.0f, buttonColor.y + 0.10f),
+                       std::min(1.0f, buttonColor.z + 0.10f), 1.0f));
+            ImGui::PushStyleColor(
+                ImGuiCol_ButtonActive,
+                ImVec4(std::max(0.0f, buttonColor.x - 0.08f),
+                       std::max(0.0f, buttonColor.y - 0.08f),
+                       std::max(0.0f, buttonColor.z - 0.08f), 1.0f));
+            const bool clicked = paddedButton(airport.c_str(), width);
+            ImGui::PopStyleColor(3);
+            ImGui::PopID();
+            if (clicked)
+                selectedFrequencyAirport_ = airport;
+        };
+        airportButton(state.progressFrom, departureWidth);
+        ImGui::SameLine();
+        airportButton(state.progressTo, arrivalWidth);
     }
     ImGui::Separator();
 

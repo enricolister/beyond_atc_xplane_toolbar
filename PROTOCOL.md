@@ -330,6 +330,11 @@ display. The toolbar does not persist this settings object locally; changes are 
 | `Pong:<anything>` | Sets pong capability; payload after colon ignored. |
 | `Donut:<anything>` | Suffix ignored; adds one decorative donut element. |
 
+In the X-Plane frequency tab, route progress is stored separately from flight-loading
+progress. The departure and arrival airport buttons allow manual selection; when progress
+crosses 50%, the selected airport changes from departure to arrival only if departure is
+selected at that point. An arrival selection is left unchanged.
+
 The HTML contains a separate local “Quit Flight” confirmation. Confirming it sends
 `quit_to_menu`; canceling sends nothing. This dialog is not an inbound `Prompt:` message.
 

@@ -35,6 +35,7 @@ private:
     void drawRadioStatus(const BatcClient::State& state);
     void drawFooterOptions(const BatcClient::State& state);
     void drawHeaderToggles(const BatcClient::State& state);
+    void updateFrequencyAirportSelection(const BatcClient::State& state);
     void ensureOnScreen2D();
     static float vrModeFlightLoop(float elapsedSinceLastCall,
                                   float elapsedSinceLastFlightLoop,
@@ -52,6 +53,11 @@ private:
     Tab activeTab_ = Tab::AtcLog;
     std::string lastObservedLoadStage_;
     std::string flightStartStage_;
+    std::string selectedFrequencyAirport_;
+    std::string observedProgressFrom_;
+    std::string observedProgressTo_;
+    double previousProgressPercent_ = -1.0;
+    bool progressThresholdHandled_ = false;
     int voiceVolumeDraft_ = 100;
     bool voiceVolumeInitialized_ = false;
 };
