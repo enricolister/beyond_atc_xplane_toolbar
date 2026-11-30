@@ -923,8 +923,11 @@ void BatcWindow::drawAtcLog(const BatcClient::State& state)
 
 void BatcWindow::drawFrequencies(const BatcClient::State& state)
 {
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
-                         ImGui::GetStyle().ItemSpacing.y);
+    const float spacingY = ImGui::GetStyle().ItemSpacing.y;
+    const float spacingX = ImGui::GetStyle().ItemSpacing.x;
+    const float topSectionStartY = ImGui::GetCursorPosY() + spacingY;
+    ImGui::SetCursorPosY(topSectionStartY);
+
     const std::string callsign =
         "Callsign: " +
         (state.callsign.empty()
@@ -934,7 +937,7 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
              ? " (" + state.shortCallsign + ")"
              : "");
     ImGui::TextUnformatted(callsign.c_str());
-    ImGui::Dummy(ImVec2(0.0f, ImGui::GetStyle().ItemSpacing.y));
+    ImGui::Dummy(ImVec2(0.0f, spacingY));
 
     auto isAirportFrequency = [](const BatcClient::Frequency& frequency) {
         return frequency.type != "Center" && frequency.type != "VFR" &&
@@ -976,36 +979,45 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
             break;
         }
     }
-    const float airportHeaderY = ImGui::GetCursorPosY();
-    if (!selectedAirport.empty() || !selectedName.empty()) {
-        const std::string header = selectedAirport +
-                                   (selectedName.empty() ? "" : " - " + selectedName);
-        ImGui::TextColored(ImVec4(0.55f, 0.78f, 1.0f, 1.0f),
-                           "%s", header.c_str());
-    } else {
-        ImGui::TextColored(ImVec4(0.55f, 0.78f, 1.0f, 1.0f),
-                           "No airport facility selected");
+
+    const std::string header =
+        (!selectedAirport.empty() || !selectedName.empty())
+            ? selectedAirport + (selectedName.empty() ? "" : " - " + selectedName)
+            : "No airport facility selected";
+
+    const bool hasAirportSwitch =
+        !state.progressFrom.empty() && !state.progressTo.empty() &&
+        state.progressFrom != state.progressTo;
+
+    float departureWidth = 0.0f;
+    float arrivalWidth = 0.0f;
+    float buttonsStart = 0.0f;
+    bool buttonsOnHeaderLine = false;
+
+    if (hasAirportSwitch) {
+        departureWidth = getButtonWidth(state.progressFrom);
+        arrivalWidth = getButtonWidth(state.progressTo);
+        const float buttonGroupWidth = departureWidth + spacingX + arrivalWidth;
+        const float contentRight = ImGui::GetWindowContentRegionMax().x;
+        buttonsStart = std::max(
+            ImGui::GetStyle().WindowPadding.x, contentRight - buttonGroupWidth);
+        const float maxHeaderWidth = std::max(1.0f, buttonsStart - spacingX - ImGui::GetCursorPosX());
+        buttonsOnHeaderLine =
+            ImGui::CalcTextSize(header.c_str()).x <= maxHeaderWidth;
     }
 
-    if (!state.progressFrom.empty() && !state.progressTo.empty() &&
-        state.progressFrom != state.progressTo) {
-        const float spacing = ImGui::GetStyle().ItemSpacing.x;
-        const float departureWidth = getButtonWidth(state.progressFrom);
-        const float arrivalWidth = getButtonWidth(state.progressTo);
-        const float buttonGroupWidth = departureWidth + spacing + arrivalWidth;
-        const float contentRight = ImGui::GetWindowContentRegionMax().x;
-        const float buttonsStart = std::max(
-            ImGui::GetStyle().WindowPadding.x, contentRight - buttonGroupWidth);
-        const bool buttonsOnHeaderLine =
-            buttonsStart >= ImGui::GetCursorPosX() + spacing;
+    ImGui::TextColored(ImVec4(0.55f, 0.78f, 1.0f, 1.0f), "%s", header.c_str());
+    float sectionBottomY = ImGui::GetCursorPosY();
+
+    if (hasAirportSwitch) {
+        const float btnHeight = paddedButtonHeight();
+        float buttonsY = sectionBottomY;
         if (buttonsOnHeaderLine) {
-            ImGui::SameLine(buttonsStart);
-            ImGui::SetCursorPosY(
-                airportHeaderY +
-                (ImGui::GetTextLineHeight() - paddedButtonHeight()) * 0.5f);
-        } else {
-            ImGui::SetCursorPosX(buttonsStart);
+            const float blockHeight = sectionBottomY - topSectionStartY - spacingY;
+            buttonsY = topSectionStartY + std::max(0.0f, (blockHeight - btnHeight) * 0.5f);
         }
+
+        ImGui::SetCursorPos(ImVec2(buttonsStart, buttonsY));
 
         auto airportButton = [&](const std::string& airport, float width) {
             const bool selected = selectedAirport == airport;
@@ -1033,7 +1045,11 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
         airportButton(state.progressFrom, departureWidth);
         ImGui::SameLine();
         airportButton(state.progressTo, arrivalWidth);
+
+        sectionBottomY = std::max(sectionBottomY, buttonsY + btnHeight + spacingY);
     }
+
+    ImGui::SetCursorPosY(sectionBottomY);
     ImGui::Separator();
 
     const ImGuiStyle& style = ImGui::GetStyle();
