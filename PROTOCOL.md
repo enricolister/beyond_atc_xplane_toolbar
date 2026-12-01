@@ -1,5 +1,7 @@
 # BeyondATC Toolbar WebSocket Protocol (reverse-engineered)
 
+> **Disclaimer:** This document is an unofficial, community-reconstructed technical reference created strictly for interoperability purposes. It is **not** an official API specification and is **not affiliated with, endorsed by, or supported by BeyondATC or Laminar Research**. The protocol details described herein are provided **"as is"**, without warranty of any kind, and may change without notice in future versions of BeyondATC. All trademarks and product names belong to their respective owners.
+
 ## 1. Scope and evidence
 
 This document records what the toolbar code actually sends, parses, and persists. Its evidence is
