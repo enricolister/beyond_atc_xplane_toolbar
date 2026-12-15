@@ -414,6 +414,9 @@ void BatcWindow::buildInterface()
     if (!state.connected) {
         flightStartPending_ = false;
         flightStartStage_.clear();
+    } else if (state.appErrorActive) {
+        flightStartPending_ = false;
+        flightStartStage_.clear();
     } else if (flightStartPending_ &&
                state.loadStage != flightStartStage_) {
         flightStartStage_ = state.loadStage;
@@ -445,6 +448,8 @@ void BatcWindow::buildInterface()
         case Tab::Settings: drawSettings(state); break;
         }
     }
+
+    drawAppErrorPopup(state);
 
     const ImFont* versionFont = ImGui::GetFont();
     const float versionScale = versionFontSize / ImGui::GetFontSize();
@@ -595,7 +600,6 @@ void BatcWindow::drawHome(const BatcClient::State& state)
     const float spacing = style.ItemSpacing.y;
     const float loadStatusGap = ImGui::GetTextLineHeight() * 0.75f;
     const float primaryButtonHeight = homePrimaryButtonHeight();
-    const float secondaryButtonHeight = ImGui::GetFrameHeight() * 1.7f;
     const char* disconnectedMessage =
         "BeyondATC Not Connected - Open BeyondATC to use the toolbar";
     float blockHeight = 0.0f;
@@ -606,8 +610,10 @@ void BatcWindow::drawHome(const BatcClient::State& state)
     } else {
         blockHeight = ImGui::GetTextLineHeightWithSpacing() +
                       spacing + primaryButtonHeight;
-        if (state.loadStage != "ready" && state.vfrAvailable)
-            blockHeight += spacing + secondaryButtonHeight;
+        if (state.loadStage != "ready" && state.vfrAvailable) {
+            blockHeight += spacing + primaryButtonHeight;
+            blockHeight += spacing + primaryButtonHeight;
+        }
         if (state.loadStage != "ready" && !state.loadText.empty()) {
             const float maxTextWidth =
                 std::max(1.0f, available.x - style.WindowPadding.x * 2.0f);
@@ -676,12 +682,23 @@ void BatcWindow::drawHome(const BatcClient::State& state)
         ImGui::Dummy(ImVec2(0.0f, spacing));
         ImGui::SetCursorPosX(std::max(style.WindowPadding.x,
                                       (available.x - buttonWidth) * 0.5f));
-        if (drawFlightStartButton("VFR",
-                                  ImVec2(buttonWidth, secondaryButtonHeight),
+        if (drawFlightStartButton("VFR / Simbrief",
+                                  ImVec2(buttonWidth, primaryButtonHeight),
                                   flightButtonsDisabled)) {
             flightStartPending_ = true;
             flightStartStage_ = state.loadStage;
             client_.startFlight("VFR_SIMBRIEF");
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, spacing));
+        ImGui::SetCursorPosX(std::max(style.WindowPadding.x,
+                                      (available.x - buttonWidth) * 0.5f));
+        if (drawFlightStartButton("VFR / SIM",
+                                  ImVec2(buttonWidth, primaryButtonHeight),
+                                  flightButtonsDisabled)) {
+            flightStartPending_ = true;
+            flightStartStage_ = state.loadStage;
+            client_.startFlight("VFR_MSFS");
         }
     }
     if (!state.loadText.empty()) {
@@ -697,6 +714,38 @@ void BatcWindow::drawHome(const BatcClient::State& state)
         ImGui::TextWrapped("%s", state.loadText.c_str());
         ImGui::PopTextWrapPos();
     }
+}
+
+void BatcWindow::drawAppErrorPopup(const BatcClient::State& state)
+{
+    std::string title = state.fatalError ? "Error" : "Warning";
+    title += "###BeyondATCAppError";
+    if (state.appErrorActive) {
+        ImGui::SetNextWindowSize(ImVec2(380.0f, 0.0f), ImGuiCond_Appearing);
+        ImGui::OpenPopup(title.c_str());
+    }
+
+    if (!ImGui::BeginPopupModal(
+            title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+
+    if (!state.appErrorActive) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+
+    ImGui::TextWrapped("%s", state.errorText.c_str());
+    ImGui::Separator();
+    const float buttonWidth = 100.0f;
+    ImGui::SetCursorPosX(
+        std::max(ImGui::GetStyle().WindowPadding.x,
+                 (ImGui::GetWindowWidth() - buttonWidth) * 0.5f));
+    if (ImGui::Button("OK", ImVec2(buttonWidth, 0.0f))) {
+        client_.acknowledgeError();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 void BatcWindow::drawRadioStatus(const BatcClient::State& state)
@@ -1087,7 +1136,11 @@ void BatcWindow::drawFrequencies(const BatcClient::State& state)
             anyGrouped = true;
 
             std::string title = category;
-            if (title == "ApproachDeparture") title = "TRACON";
+            if (title == "ApproachDeparture") {
+                title = entries.front()->approachDepartureLabel.empty()
+                            ? "TRACON"
+                            : entries.front()->approachDepartureLabel;
+            }
             if (title == "FlightService") title = "FSS";
             if (title == "AWOS") title = "AWOS";
 

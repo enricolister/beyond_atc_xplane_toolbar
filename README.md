@@ -10,6 +10,8 @@ into a window inside the simulator. The same interface is available in both 2D a
 
 **Developed and tested with X-Plane 12.4.4.**
 
+*Note: This plugin was vibe coded and manually checked. It is provided "as is", without warranty of any kind, and is not affiliated with BeyondATC or Laminar Research.*
+
 ## Features
 
 - ATC log and CPDLC messages, with traffic and CPDLC filters.
@@ -134,6 +136,8 @@ utilizzabile in 2D e in VR.
 > sostituto dell'applicazione BeyondATC né del plugin BeyondATC ufficiale per X-Plane.
 
 **Sviluppato e testato con X-Plane 12.4.4.**
+
+*Nota: Questo plugin è stato realizzato tramite vibe coding e revisionato manualmente. Viene fornito "così com'è" ("as is"), senza garanzie di alcun tipo, e non è affiliato a BeyondATC o Laminar Research.*
 
 ## Funzionalità
 

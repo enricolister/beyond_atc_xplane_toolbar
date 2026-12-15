@@ -237,6 +237,19 @@ void BatcClient::startFlight(const std::string& mode)
     enqueueCommand("start_flight: " + mode);
 }
 
+void BatcClient::acknowledgeError()
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        state_.appErrorActive = false;
+        state_.errorText.clear();
+        state_.fatalError = false;
+        if (state_.connected)
+            outgoingCommands_.push_back("ack_error");
+    }
+    condition_.notify_one();
+}
+
 void BatcClient::startTurnaround()
 {
     enqueueCommand("turnaround");
@@ -288,6 +301,10 @@ void BatcClient::setConnected(bool connected)
     if (!connected) {
         frequenciesReceived_ = false;
         loadReadySynchronized_ = false;
+        if (state_.appErrorActive && !state_.fatalError) {
+            state_.appErrorActive = false;
+            state_.errorText.clear();
+        }
     }
 }
 
@@ -401,6 +418,7 @@ void BatcClient::run()
                            requestTime - lastPeriodicFrequencyRefresh_ >=
                                kPeriodicFrequencyRefreshInterval) {
                     commands.push_back("frequencies");
+                    commands.push_back("datis");
                     lastFrequenciesRequest_ = requestTime;
                     lastPeriodicFrequencyRefresh_ = requestTime;
                 }
@@ -509,6 +527,8 @@ void BatcClient::processIncoming(const std::string& frame)
                 frequency.cpdlcLogonCode = stringValue(entry, "cpdlcLogonCode");
                 frequency.runways = stringValue(entry, "runways");
                 frequency.stationType = stringValue(entry, "stationType");
+                frequency.approachDepartureLabel =
+                    stringValue(entry, "approachDepartureLabel");
                 frequency.name = stringValue(entry, "name");
                 frequencies.push_back(std::move(frequency));
             }
@@ -680,15 +700,18 @@ void BatcClient::processIncoming(const std::string& frame)
                                  ? payloadAfter(frame, "AppError:")
                                  : payloadAfter(frame, "Error:");
         if (payload.empty()) {
+            state_.appErrorActive = false;
             state_.errorText.clear();
             state_.fatalError = false;
         } else {
             try {
                 const auto value = json::parse(payload);
+                state_.appErrorActive = true;
                 state_.errorText = stringValue(value, "text");
                 state_.fatalError = jsonBool(value, "fatal");
             } catch (const json::exception& error) {
                 state_.lastProtocolError = error.what();
+                state_.appErrorActive = false;
                 state_.errorText.clear();
                 state_.fatalError = false;
             }

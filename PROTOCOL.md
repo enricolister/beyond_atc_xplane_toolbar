@@ -7,8 +7,12 @@
 This document records what the toolbar code actually sends, parses, and persists. Its evidence is
 limited to:
 
-- `msfs-toolbar-source/html_ui/InGamePanels/beyondatc_toolbar/beyondatc_toolbar_pretty.js`
-- `msfs-toolbar-source/html_ui/InGamePanels/beyondatc_toolbar/beyondatc_toolbar.html`
+- `msfs-toolbar-source-new/html_ui/InGamePanels/beyondatc_toolbar/beyondatc_toolbar_pretty.js`
+- `msfs-toolbar-source-new/html_ui/InGamePanels/beyondatc_toolbar/beyondatc_toolbar.html`
+
+These are the MSFS 2024 toolbar 3.2.0 references. The 3.1.0 package is retained in
+`msfs-toolbar-source/` for historical comparison; version differences are summarized in
+`msfs-toolbar-source-new/general-info.md`.
 
 It is a consumer-side protocol description, not an official BeyondATC API specification. The
 toolbar receives WebSocket text frames and dispatches them by string prefix. There is no common
@@ -85,6 +89,10 @@ is unreachable code. Do not treat it as an active connectivity check.
   both; if the app is not ready at the first check, another refresh is scheduled 2 seconds later.
 - The filter toggles clear the current ATC log and send `atc_log` again.
 
+These timing rules describe the MSFS 3.2.0 reference. The X-Plane client additionally requests
+both `frequencies` and `datis` every 10 seconds while connected and in the `ready` load stage;
+the periodic refresh is independent of the selected tab.
+
 ## 3. Inbound messages: BeyondATC app -> toolbar
 
 ### Message dispatch
@@ -152,6 +160,7 @@ Consumed shape:
     "cpdlcLogonCode": "optional display string",
     "runways": "09 27",
     "stationType": "optional weather-station code",
+    "approachDepartureLabel": "optional ApproachDeparture category label",
     "name": "optional VFR service name"
   }
 ]
@@ -168,10 +177,13 @@ Field interpretation:
 | `cpdlcLogonCode` | string | Optional badge when non-empty. |
 | `runways` | string | Optional whitespace-separated runway labels. |
 | `stationType` | string | Used for AWOS label selection: `ASOS` -> `ASOS`, `AWS` -> `AWIS`, `AWI` -> `AWIB`; other/mixed values display `AWOS`. |
+| `approachDepartureLabel` | string | In 3.2.0, used as the display label for an `ApproachDeparture` group when truthy; the toolbar reads it from the first frequency in that group. Otherwise the label falls back to `TRACON`. |
 | `name` | string | Used as the label for VFR service entries; otherwise the UI uses `VFR Service`. |
 
 No schema validator checks that the top-level value is an array or that individual fields have the
 expected type. The parser also performs a literal `,]` -> `]` repair before `JSON.parse()`.
+The X-Plane port also reads `approachDepartureLabel` from the first frequency in an
+`ApproachDeparture` group, falling back to `TRACON` when it is missing or empty.
 
 ### Actions / pilot response options
 
@@ -328,9 +340,14 @@ display. The toolbar does not persist this settings object locally; changes are 
 | `AppError: {"fatal":false,"text":"..."}` | JSON fields consumed: `fatal` (truthiness selects Error vs Warning styling) and `text` (displayed). An empty suffix or invalid JSON clears the error. |
 | `Prompt: {"id":"<id>","title":"...","text":"...","yesLabel":"...","noLabel":"..."}` | JSON fields consumed: `id` (required to display and answer), `title`, `text`, `yesLabel`, `noLabel`. Missing display fields use `"BeyondATC"`, `""`, `"Yes"`, and `"No"` respectively. Empty/invalid JSON clears the prompt. |
 | `Callsign: {"full":"<full>","shortForm":"<short>"}` | JSON fields consumed: `full` (required for display) and optional `shortForm`. Missing/empty payload clears the callsign. |
-| `ToolbarVersion:<version>` | Plain text, trimmed; compared with hard-coded toolbar version `3.1` for the update indicator. |
+| `ToolbarVersion:<version>` | Plain text, trimmed; compared with hard-coded toolbar version `3.2` for the update indicator. |
 | `Pong:<anything>` | Sets pong capability; payload after colon ignored. |
 | `Donut:<anything>` | Suffix ignored; adds one decorative donut element. |
+
+`AppError` is displayed as an Error/Warning overlay according to `fatal`, independently of
+`LoadState`; dismissing it sends `ack_error` and clears the local overlay. The underlying screen
+continues to follow `LoadState`, so the error frame alone does not force a return to the flight
+menu. The X-Plane port also accepts the legacy `Error:` prefix for this payload.
 
 In the X-Plane frequency tab, route progress is stored separately from flight-loading
 progress. The departure and arrival airport buttons allow manual selection; when progress
@@ -360,7 +377,7 @@ case, underscores, and colon placement).
 | `set_action: <action text>` | Select an action from `Actions:`; action text is appended verbatim. |
 | `start_flight: IFR` | Start an IFR flight. |
 | `start_flight: VFR_SIMBRIEF` | Start VFR using SimBrief. |
-| `start_flight: VFR_MSFS` | Start VFR using the MSFS world map option shown in the HTML. |
+| `start_flight: VFR_MSFS` | Start the VFR simulator option. In the 3.2.0 UI it is labeled `SIM`; its tooltip says it uses the simulator flight plan if present, otherwise starts without a plan from the nearest airport. The command token remains `VFR_MSFS`. |
 | `prompt_reply:<id>:yes` / `prompt_reply:<id>:no` | Answer the active prompt; no spaces are inserted around either colon. |
 | `turnaround` | Start turnaround from the turnaround button. |
 | `quit_to_menu` | Confirm return to the BeyondATC main menu from the toolbar's local quit dialog. |
@@ -379,7 +396,9 @@ The request/control strings are inferred from the toolbar call sites only. Their
 semantics, acknowledgement behavior, valid frequencies, and allowed setting values are not
 specified in this repository. In particular:
 
-- `VFR_MSFS` is explicitly hard-coded in the HTML/JS and is simulator-specific.
+- `VFR_MSFS` is explicitly hard-coded in the HTML/JS. In 3.2.0 the button label and tooltip
+  describe a generic simulator VFR option, but the command name remains simulator-specific;
+  its server-side behavior is not independently specified here.
 - Prompt IDs and action text are concatenated without escaping. IDs/actions containing delimiters
   may be ambiguous.
 - `set_frequency*` sends the selected frequency string exactly as received; no frequency

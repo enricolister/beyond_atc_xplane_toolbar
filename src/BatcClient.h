@@ -28,6 +28,7 @@ public:
         std::string cpdlcLogonCode;
         std::string runways;
         std::string stationType;
+        std::string approachDepartureLabel;
         std::string name;
     };
 
@@ -61,6 +62,7 @@ public:
         double loadProgress = -1.0;
         bool vfrAvailable = false;
         bool loggedIn = true;
+        bool appErrorActive = false;
         std::string errorText;
         bool fatalError = false;
         std::string promptId;
@@ -102,6 +104,7 @@ public:
     void setShowCpdlc(bool enabled);
     void setVoiceVolume(int volume);
     void startFlight(const std::string& mode);
+    void acknowledgeError();
     void startTurnaround();
     void quitToMenu();
     void sendResponse(const std::string& response);
