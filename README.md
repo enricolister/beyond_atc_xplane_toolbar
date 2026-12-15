@@ -1,6 +1,6 @@
 # BeyondATC Toolbar for X-Plane 12
 
-**Release 1.0.0**
+**Release 1.1.0**
 
 BeyondATC Toolbar is an X-Plane 12 plugin that brings key BeyondATC controls and information
 into a window inside the simulator. The same interface is available in both 2D and VR.
@@ -16,14 +16,18 @@ into a window inside the simulator. The same interface is available in both 2D a
 
 - ATC log and CPDLC messages, with traffic and CPDLC filters.
 - Airport- and category-grouped frequencies, with COM1 and COM2 tuning.
-- D-ATIS for the currently selected airport.
+- D-ATIS for the currently selected airport, refreshed every 10 seconds while connected and the
+  flight is ready.
 - Departure and arrival airport selectors: at 50% flight progress, the selection automatically
   switches to the arrival airport only if the departure airport is selected at that time. A
   manually selected arrival airport is not overridden.
 - Pilot actions, radio status, callsign, and ATIS indicator.
+- Communication status, including Speaking, Awaiting response, Processing, and Queued.
 - Auto Respond, Auto Tune Radio, Show Traffic, and Show CPDLC Messages settings.
 - Voice Volume and remaining Premium Characters.
-- IFR or, when available, VFR SimBrief flight start from the Home screen.
+- IFR / SimBrief, VFR / SimBrief, and (when available) VFR / SIM flight start from the Home screen.
+  VFR / SIM uses the simulator flight plan when available; otherwise it starts without a plan
+  from the nearest airport.
 
 Selecting a frequency sends the command to BeyondATC. The plugin does not directly modify the
 aircraft's radio DataRefs.
@@ -39,7 +43,7 @@ configuration is required.
 
 ## Installation
 
-1. Download the **BeyondATC Toolbar 1.0.0** archive from
+1. Download the **BeyondATC Toolbar 1.1.0** archive from
    [Releases](https://github.com/enricolister/beyond_atc_xplane_toolbar/releases).
 2. Close X-Plane before installing or updating the plugin.
 3. Extract the `BATC_UI` folder from the archive into:
@@ -126,7 +130,7 @@ downloaded or included by CMake remain subject to their respective licenses.
 
 # BeyondATC Toolbar per X-Plane 12 - (ITALIANO)
 
-**Release 1.0.0**
+**Release 1.1.0**
 
 BeyondATC Toolbar è un plugin per X-Plane 12 che porta i principali controlli e le
 informazioni di BeyondATC in una finestra integrata nel simulatore. La stessa interfaccia è
@@ -143,14 +147,18 @@ utilizzabile in 2D e in VR.
 
 - Log ATC e messaggi CPDLC, con filtri per traffico e CPDLC.
 - Frequenze organizzate per aeroporto e categoria, con sintonizzazione COM1 e COM2.
-- D-ATIS associato all'aeroporto selezionato.
+- D-ATIS associato all'aeroporto selezionato, aggiornato ogni 10 secondi quando la connessione è
+  attiva e il volo è pronto.
 - Selettori per aeroporto di partenza e arrivo: al 50% del progresso del volo passa
   automaticamente all'arrivo solo se in quel momento è selezionata la partenza. La selezione
   manuale dell'arrivo non viene sovrascritta.
 - Azioni del pilota, stato delle radio, callsign e indicatore ATIS.
+- Stato delle comunicazioni, inclusi Speaking, Awaiting response, Processing e Queued.
 - Impostazioni Auto Respond, Auto Tune Radio, Show Traffic e Show CPDLC Messages.
 - Voice Volume e indicazione dei Premium Characters rimanenti.
-- Avvio IFR o, quando disponibile, VFR SimBrief dalla schermata Home.
+- Avvio IFR / SimBrief, VFR / SimBrief e, quando disponibile, VFR / SIM dalla schermata Home.
+  VFR / SIM usa il piano di volo del simulatore, se disponibile; altrimenti avvia il volo senza
+  piano dall'aeroporto più vicino.
 
 La selezione di una frequenza invia il comando a BeyondATC. Il plugin non modifica direttamente
 i DataRef radio dell'aeromobile.
@@ -166,7 +174,7 @@ configurare un server remoto.
 
 ## Installazione
 
-1. Scarica l'archivio **BeyondATC Toolbar 1.0.0** dalla sezione
+1. Scarica l'archivio **BeyondATC Toolbar 1.1.0** dalla sezione
    [Releases](https://github.com/enricolister/beyond_atc_xplane_toolbar/releases).
 2. Chiudi X-Plane prima di installare o aggiornare il plugin.
 3. Estrai la cartella `BATC_UI` dall'archivio in:
