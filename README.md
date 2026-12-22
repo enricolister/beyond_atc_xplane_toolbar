@@ -1,6 +1,6 @@
 # BeyondATC Toolbar for X-Plane 12
 
-**Release 1.1.0**
+**Release 1.2.0**
 
 BeyondATC Toolbar is an X-Plane 12 plugin that brings key BeyondATC controls and information
 into a window inside the simulator. The same interface is available in both 2D and VR.
@@ -47,7 +47,7 @@ configuration is required.
 
 ## Installation
 
-1. Download the **BeyondATC Toolbar 1.1.0** archive from
+1. Download the **BeyondATC Toolbar 1.2.0** archive from
    [Releases](https://github.com/enricolister/beyond_atc_xplane_toolbar/releases).
 2. Close X-Plane before installing or updating the plugin.
 3. Extract the `BATC_UI` folder from the archive into:
@@ -137,7 +137,7 @@ downloaded or included by CMake remain subject to their respective licenses.
 
 # BeyondATC Toolbar per X-Plane 12 - (ITALIANO)
 
-**Release 1.1.0**
+**Release 1.2.0**
 
 BeyondATC Toolbar è un plugin per X-Plane 12 che porta i principali controlli e le
 informazioni di BeyondATC in una finestra integrata nel simulatore. La stessa interfaccia è
@@ -185,7 +185,7 @@ configurare un server remoto.
 
 ## Installazione
 
-1. Scarica l'archivio **BeyondATC Toolbar 1.1.0** dalla sezione
+1. Scarica l'archivio **BeyondATC Toolbar 1.2.0** dalla sezione
    [Releases](https://github.com/enricolister/beyond_atc_xplane_toolbar/releases).
 2. Chiudi X-Plane prima di installare o aggiornare il plugin.
 3. Estrai la cartella `BATC_UI` dall'archivio in:
