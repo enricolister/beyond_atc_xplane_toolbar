@@ -21,6 +21,11 @@ std::unique_ptr<BatcWindow> gWindow;
 XPLMMenuID gPluginMenu = nullptr;
 XPLMCommandRef gToggleCommand = nullptr;
 XPLMCommandRef gRegisteredToggleCommand = nullptr;
+constexpr int kActionCommandCount = 10;
+XPLMCommandRef gActionCommands[kActionCommandCount] = {};
+int gActionCommandIndices[kActionCommandCount] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+};
 bool gEnabled = false;
 char gMenuItemRef = 0;
 
@@ -86,6 +91,44 @@ int commandHandler(XPLMCommandRef, XPLMCommandPhase phase, void*)
     return 0;
 }
 
+int actionCommandHandler(XPLMCommandRef, XPLMCommandPhase phase, void* refcon)
+{
+    if (phase == xplm_CommandBegin && gEnabled && gClient && refcon) {
+        const int index = *static_cast<int*>(refcon);
+        if (index >= 0 && index < kActionCommandCount)
+            gClient->sendResponseByIndex(static_cast<std::size_t>(index));
+    }
+    return 0;
+}
+
+void registerActionCommands()
+{
+    for (int i = 0; i < kActionCommandCount; ++i) {
+        const std::string number = std::to_string(i + 1);
+        const std::string name = "batc_ui/select_action_" + number;
+        const std::string description = "Select BeyondATC response " + number;
+        gActionCommands[i] = XPLMCreateCommand(name.c_str(), description.c_str());
+        if (!gActionCommands[i]) {
+            XPLMDebugString(
+                ("BeyondATC Toolbar: unable to create command " + name + "\n").c_str());
+            continue;
+        }
+        XPLMRegisterCommandHandler(gActionCommands[i], actionCommandHandler, 1,
+                                   &gActionCommandIndices[i]);
+    }
+}
+
+void unregisterActionCommands()
+{
+    for (int i = 0; i < kActionCommandCount; ++i) {
+        if (!gActionCommands[i])
+            continue;
+        XPLMUnregisterCommandHandler(gActionCommands[i], actionCommandHandler, 1,
+                                     &gActionCommandIndices[i]);
+        gActionCommands[i] = nullptr;
+    }
+}
+
 void destroyWindowAndClient()
 {
     if (gClient) {
@@ -121,6 +164,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc)
         XPLMRegisterCommandHandler(gToggleCommand, commandHandler, 1, nullptr);
         gRegisteredToggleCommand = gToggleCommand;
     }
+    registerActionCommands();
     return 1;
 }
 
@@ -135,6 +179,7 @@ PLUGIN_API void XPluginStop(void)
         XPLMUnregisterCommandHandler(gRegisteredToggleCommand, commandHandler, 1, nullptr);
         gRegisteredToggleCommand = nullptr;
     }
+    unregisterActionCommands();
     if (gPluginMenu) {
         XPLMDestroyMenu(gPluginMenu);
         gPluginMenu = nullptr;

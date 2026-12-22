@@ -265,6 +265,21 @@ void BatcClient::sendResponse(const std::string& response)
     sendAction(response);
 }
 
+bool BatcClient::sendResponseByIndex(std::size_t index)
+{
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const bool actionsBusy =
+            state_.commsMode != "ready" && state_.commsMode != "traffic";
+        if (!state_.connected || index >= state_.actions.size() || actionsBusy)
+            return false;
+
+        outgoingCommands_.push_back("set_action: " + state_.actions[index]);
+    }
+    condition_.notify_one();
+    return true;
+}
+
 void BatcClient::sendPromptReply(const std::string& promptId, bool accepted)
 {
     {

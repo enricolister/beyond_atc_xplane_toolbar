@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #include <imgui.h>
+#include <nlohmann/json.hpp>
 #include <XPLMDisplay.h>
 #include <XPLMProcessing.h>
 #include <XPLMUtilities.h>
@@ -97,9 +100,114 @@ float getButtonWidth(const std::string& label)
     return textSize.x + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
 
+float actionNumberBadgeWidth()
+{
+    const ImGuiStyle& style = ImGui::GetStyle();
+    return std::max(ImGui::GetTextLineHeight(),
+                    ImGui::CalcTextSize("10").x +
+                        style.FramePadding.x * 2.0f);
+}
+
+float getActionButtonWidth(const std::string& label, bool numbered)
+{
+    const float width = getButtonWidth(label);
+    if (!numbered)
+        return width;
+    return width + actionNumberBadgeWidth() +
+           ImGui::GetStyle().ItemInnerSpacing.x;
+}
+
 float paddedButtonHeight()
 {
     return ImGui::GetFrameHeight() + buttonExtraVerticalSpace;
+}
+
+std::filesystem::path actionNumberPreferencePath()
+{
+    char systemPath[512] = {};
+    XPLMGetSystemPath(systemPath);
+    if (systemPath[0] == '\0') {
+        XPLMDebugString(
+            "BeyondATC Toolbar: unable to get X-Plane system path for preferences\n");
+        return {};
+    }
+    return std::filesystem::path(systemPath) / "Output" / "preferences" /
+           "batc_ui.json";
+}
+
+void loadActionNumberPreference(bool& showActionNumbers)
+{
+    const std::filesystem::path path = actionNumberPreferencePath();
+    if (path.empty())
+        return;
+
+    std::error_code filesystemError;
+    const bool exists = std::filesystem::exists(path, filesystemError);
+    if (filesystemError) {
+        XPLMDebugString(
+            ("BeyondATC Toolbar: unable to check preferences file: " +
+             filesystemError.message() + "\n").c_str());
+        return;
+    }
+    if (!exists)
+        return;
+
+    std::ifstream input(path);
+    if (!input) {
+        XPLMDebugString(
+            ("BeyondATC Toolbar: unable to open preferences file " +
+             path.string() + "\n").c_str());
+        return;
+    }
+
+    try {
+        const nlohmann::json preferences = nlohmann::json::parse(input);
+        if (!preferences.is_object()) {
+            XPLMDebugString(
+                "BeyondATC Toolbar: preferences JSON must be an object\n");
+            return;
+        }
+        const auto setting = preferences.find("showActionNumbers");
+        if (setting != preferences.end() && setting->is_boolean())
+            showActionNumbers = setting->get<bool>();
+        else if (setting != preferences.end())
+            XPLMDebugString(
+                "BeyondATC Toolbar: invalid showActionNumbers preference type\n");
+    } catch (const nlohmann::json::exception& error) {
+        XPLMDebugString(
+            ("BeyondATC Toolbar: unable to parse preferences: " +
+             std::string(error.what()) + "\n").c_str());
+    }
+}
+
+void saveActionNumberPreference(bool showActionNumbers)
+{
+    const std::filesystem::path path = actionNumberPreferencePath();
+    if (path.empty())
+        return;
+
+    std::error_code filesystemError;
+    std::filesystem::create_directories(path.parent_path(), filesystemError);
+    if (filesystemError) {
+        XPLMDebugString(
+            ("BeyondATC Toolbar: unable to create preferences directory: " +
+             filesystemError.message() + "\n").c_str());
+        return;
+    }
+
+    std::ofstream output(path, std::ios::out | std::ios::trunc);
+    if (!output) {
+        XPLMDebugString(
+            ("BeyondATC Toolbar: unable to write preferences file " +
+             path.string() + "\n").c_str());
+        return;
+    }
+
+    output << nlohmann::json{{"showActionNumbers", showActionNumbers}}.dump(2)
+           << '\n';
+    if (!output)
+        XPLMDebugString(
+            "BeyondATC Toolbar: failed writing action-number preference\n");
 }
 
 float promptBoxHeight(const BatcClient::State& state, float availableWidth)
@@ -129,6 +237,48 @@ bool paddedButton(const char* label, float width = 0.0f)
     const bool clicked =
         ImGui::Button(label, ImVec2(width, paddedButtonHeight()));
     ImGui::PopStyleVar();
+    return clicked;
+}
+
+bool numberedActionButton(const char* label, std::size_t index, float width)
+{
+    ImGui::PushID(static_cast<int>(index));
+    const bool clicked = ImGui::Button("##action", ImVec2(width, paddedButtonHeight()));
+    const ImVec2 rectMin = ImGui::GetItemRectMin();
+    const ImVec2 rectMax = ImGui::GetItemRectMax();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float badgeWidth = actionNumberBadgeWidth();
+    const float badgeHeight = ImGui::GetTextLineHeight() + 2.0f;
+    const float gap = style.ItemInnerSpacing.x;
+    const std::string number = std::to_string(index + 1);
+    const ImVec2 numberSize = ImGui::CalcTextSize(number.c_str());
+    const ImVec2 labelSize = ImGui::CalcTextSize(label, nullptr, true);
+    const float groupWidth = badgeWidth + gap + labelSize.x;
+    const float groupX = rectMin.x + (width - groupWidth) * 0.5f;
+    const float centerY = (rectMin.y + rectMax.y) * 0.5f;
+    const ImVec2 badgeMin(groupX, centerY - badgeHeight * 0.5f);
+    const ImVec2 badgeMax(groupX + badgeWidth, centerY + badgeHeight * 0.5f);
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+    drawList->PushClipRect(
+        ImVec2(rectMin.x + style.FramePadding.x, rectMin.y),
+        ImVec2(rectMax.x - style.FramePadding.x, rectMax.y), true);
+    drawList->AddRectFilled(badgeMin, badgeMax,
+                            ImGui::GetColorU32(ImGuiCol_FrameBg),
+                            style.FrameRounding);
+    drawList->AddRect(badgeMin, badgeMax,
+                      ImGui::GetColorU32(ImGuiCol_Border),
+                      style.FrameRounding);
+    drawList->AddText(
+        ImVec2(groupX + (badgeWidth - numberSize.x) * 0.5f,
+               centerY - numberSize.y * 0.5f),
+        ImGui::GetColorU32(ImGuiCol_Text), number.c_str());
+    drawList->AddText(
+        ImVec2(groupX + badgeWidth + gap,
+               centerY - labelSize.y * 0.5f),
+        ImGui::GetColorU32(ImGuiCol_Text), label);
+    drawList->PopClipRect();
+    ImGui::PopID();
     return clicked;
 }
 
@@ -183,7 +333,8 @@ float toggleSwitchItemHeight(const char* label, float availableWidth)
     return std::max(labelHeight, trackHeight);
 }
 
-float actionsPanelHeight(const BatcClient::State& state, float availableWidth)
+float actionsPanelHeight(const BatcClient::State& state, float availableWidth,
+                         bool showActionNumbers)
 {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float width = std::max(
@@ -192,8 +343,10 @@ float actionsPanelHeight(const BatcClient::State& state, float availableWidth)
         actionVerticalGap() + style.ItemSpacing.y;
     std::size_t rows = 1;
     float rowWidth = 0.0f;
-    for (const auto& action : state.actions) {
-        const float buttonWidth = std::min(getButtonWidth(action), width);
+    for (std::size_t i = 0; i < state.actions.size(); ++i) {
+        const auto& action = state.actions[i];
+        const float buttonWidth = std::min(
+            getActionButtonWidth(action, showActionNumbers && i < 10), width);
         if (rowWidth > 0.0f) {
             if (rowWidth + style.ItemSpacing.x + buttonWidth <= width)
                 rowWidth += style.ItemSpacing.x;
@@ -290,14 +443,21 @@ bool drawToggleSwitch(const char* id, const char* label, bool enabled,
     const float trackHeight = switchTrackHeight();
     const float trackWidth = trackHeight * 2.0f;
     const float labelSpacing = style.ItemInnerSpacing.x;
-    const float desiredWidth =
-        ImGui::CalcTextSize(label).x + labelSpacing + trackWidth;
+    const bool hasLabel = label && label[0] != '\0';
+    const float desiredWidth = (hasLabel
+                                    ? ImGui::CalcTextSize(label).x + labelSpacing
+                                    : 0.0f) +
+                               trackWidth;
     const float itemWidth =
         positionWrappedButton(rowWidth, availableWidth, desiredWidth);
-    const float labelWidth =
-        std::max(1.0f, itemWidth - labelSpacing - trackWidth);
-    const float labelHeight =
-        ImGui::CalcTextSize(label, nullptr, false, labelWidth).y;
+    const float labelWidth = hasLabel
+                                 ? std::max(1.0f, itemWidth - labelSpacing -
+                                                     trackWidth)
+                                 : 0.0f;
+    const float labelHeight = hasLabel
+                                  ? ImGui::CalcTextSize(
+                                        label, nullptr, false, labelWidth).y
+                                  : 0.0f;
     const float itemHeight = std::max(labelHeight, trackHeight);
 
     ImGui::PushID(id);
@@ -314,11 +474,13 @@ bool drawToggleSwitch(const char* id, const char* label, bool enabled,
                                              : ImVec4(0.12f, 0.56f, 0.78f, 1.0f))
                                   : (hovered ? ImVec4(0.46f, 0.49f, 0.54f, 1.0f)
                                              : ImVec4(0.32f, 0.35f, 0.40f, 1.0f));
-    drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
-                      ImVec2(itemMin.x,
-                             itemMin.y + (itemHeight - labelHeight) * 0.5f),
-                      ImGui::GetColorU32(ImGuiCol_Text), label, nullptr,
-                      labelWidth);
+    if (hasLabel) {
+        drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
+                          ImVec2(itemMin.x,
+                                 itemMin.y + (itemHeight - labelHeight) * 0.5f),
+                          ImGui::GetColorU32(ImGuiCol_Text), label, nullptr,
+                          labelWidth);
+    }
     drawList->AddRectFilled(trackMin, trackMax, ImGui::GetColorU32(trackColor),
                             trackHeight * 0.5f);
 
@@ -340,6 +502,7 @@ BatcWindow::BatcWindow(BatcClient& client)
 {
     SetWindowTitle("BeyondATC Toolbar");
     SetWindowResizingLimits(500, 500, 1400, 1200);
+    loadActionNumberPreference(showActionNumbers_);
 
     vrEnabledDataRef_ = XPLMFindDataRef("sim/graphics/VR/enabled");
     if (!vrEnabledDataRef_) {
@@ -908,7 +1071,8 @@ void BatcWindow::drawAtcLog(const BatcClient::State& state)
     const ImVec2 content = ImGui::GetContentRegionAvail();
     const float radioHeight =
         radioStatusHeight(state, ImGui::GetContentRegionAvail().x);
-    const float actionsHeight = actionsPanelHeight(state, content.x);
+    const float actionsHeight =
+        actionsPanelHeight(state, content.x, showActionNumbers_);
     const float optionsHeight = footerOptionsHeight(content.x);
     const float bannerHeight = atisBannerHeight();
     const bool atis =
@@ -1015,8 +1179,11 @@ void BatcWindow::drawAtcLog(const BatcClient::State& state)
             const float verticalGap = actionVerticalGap();
             ImGui::Dummy(ImVec2(0.0f, verticalGap));
             float rowWidth = 0.0f;
-            for (const auto& action : state.actions) {
-                const float desiredWidth = getButtonWidth(action);
+            for (std::size_t i = 0; i < state.actions.size(); ++i) {
+                const auto& action = state.actions[i];
+                const bool numbered = showActionNumbers_ && i < 10;
+                const float desiredWidth =
+                    getActionButtonWidth(action, numbered);
                 const float buttonWidthForRow =
                     std::min(desiredWidth, availableWidth);
                 const bool startsNewRow =
@@ -1028,9 +1195,14 @@ void BatcWindow::drawAtcLog(const BatcClient::State& state)
                     ImGui::Dummy(ImVec2(0.0f, verticalGap));
                 const float buttonWidth =
                     positionWrappedButton(rowWidth, availableWidth, desiredWidth);
-                if (paddedButton(action.c_str(), buttonWidth))
+                const bool clicked = numbered
+                                         ? numberedActionButton(
+                                               action.c_str(), i, buttonWidth)
+                                         : paddedButton(action.c_str(), buttonWidth);
+                if (clicked)
                     client_.sendResponse(action);
                 rowWidth += buttonWidth;
+                showButtonTooltipIfTruncated(action, desiredWidth, buttonWidth);
             }
         }
     }
@@ -1333,6 +1505,19 @@ void BatcWindow::drawSettings(const BatcClient::State& state)
                     state.premiumCharactersMax);
     } else {
         ImGui::TextDisabled("Premium character balance unavailable");
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, sectionSpacing));
+    ImGui::Dummy(ImVec2(0.0f, 0.0f));
+    ImGui::TextDisabled("Show action hotkey numbers");
+    ImGui::Dummy(ImVec2(0.0f, ImGui::GetStyle().ItemSpacing.y));
+    float rowWidth = 0.0f;
+    if (drawToggleSwitch("show-action-numbers",
+                         "",
+                         showActionNumbers_, rowWidth,
+                         ImGui::GetContentRegionAvail().x)) {
+        showActionNumbers_ = !showActionNumbers_;
+        saveActionNumberPreference(showActionNumbers_);
     }
 }
 

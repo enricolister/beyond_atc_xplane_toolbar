@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -108,6 +109,7 @@ public:
     void startTurnaround();
     void quitToMenu();
     void sendResponse(const std::string& response);
+    bool sendResponseByIndex(std::size_t index);
     void sendPromptReply(const std::string& promptId, bool accepted);
     void setCom1Frequency(const std::string& frequency);
     void setCom2Frequency(const std::string& frequency);

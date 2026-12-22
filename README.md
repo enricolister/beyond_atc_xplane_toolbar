@@ -22,6 +22,10 @@ into a window inside the simulator. The same interface is available in both 2D a
   switches to the arrival airport only if the departure airport is selected at that time. A
   manually selected arrival airport is not overridden.
 - Pilot actions, radio status, callsign, and ATIS indicator.
+- Bind **Select BeyondATC response 1** through **Select BeyondATC response 10** to keyboard,
+  joystick, or VR controller commands in X-Plane to select the corresponding available pilot
+  response. The optional **Show Action Hotkey Numbers** setting displays matching number badges
+  on the first ten response buttons.
 - Communication status, including Speaking, Awaiting response, Processing, and Queued.
 - Auto Respond, Auto Tune Radio, Show Traffic, and Show CPDLC Messages settings.
 - Voice Volume and remaining Premium Characters.
@@ -63,6 +67,9 @@ configuration is required.
 
 To assign a key or button, find **Toggle BeyondATC toolbar window** among the custom commands in
 X-Plane's keyboard or joystick settings.
+The ten **Select BeyondATC response 1–10** commands can be assigned there as well. In the
+toolbar's Settings tab, enable **Show Action Hotkey Numbers** to display the corresponding
+number badges; this preference is saved in `Output\preferences\batc_ui.json`.
 
 To update, close X-Plane and replace the `BATC_UI` folder with the one from the new release. To
 uninstall, close X-Plane and remove `Resources\plugins\BATC_UI`.
@@ -153,6 +160,10 @@ utilizzabile in 2D e in VR.
   automaticamente all'arrivo solo se in quel momento è selezionata la partenza. La selezione
   manuale dell'arrivo non viene sovrascritta.
 - Azioni del pilota, stato delle radio, callsign e indicatore ATIS.
+- I comandi **Select BeyondATC response 1** fino a **Select BeyondATC response 10** possono essere
+  associati a tastiera, joystick o controller VR nelle impostazioni di X-Plane e selezionano la
+  risposta pilota corrispondente. L'opzione **Show Action Hotkey Numbers** mostra i badge numerici
+  sui primi dieci pulsanti delle risposte.
 - Stato delle comunicazioni, inclusi Speaking, Awaiting response, Processing e Queued.
 - Impostazioni Auto Respond, Auto Tune Radio, Show Traffic e Show CPDLC Messages.
 - Voice Volume e indicazione dei Premium Characters rimanenti.
@@ -194,6 +205,9 @@ configurare un server remoto.
 
 Per assegnare un tasto o un pulsante, cerca **Toggle BeyondATC toolbar window** tra i comandi
 personalizzati nelle impostazioni di tastiera o joystick di X-Plane.
+Puoi assegnare allo stesso modo i dieci comandi **Select BeyondATC response 1–10**. Nella scheda
+Settings della toolbar, attiva **Show Action Hotkey Numbers** per mostrare i badge corrispondenti;
+la preferenza viene salvata in `Output\preferences\batc_ui.json`.
 
 Per aggiornare, chiudi X-Plane e sostituisci la cartella `BATC_UI` con quella della nuova
 release. Per rimuovere il plugin, chiudi X-Plane ed elimina

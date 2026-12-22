@@ -60,6 +60,7 @@ private:
     std::string observedProgressTo_;
     double previousProgressPercent_ = -1.0;
     bool progressThresholdHandled_ = false;
+    bool showActionNumbers_ = false;
     int voiceVolumeDraft_ = 100;
     bool voiceVolumeInitialized_ = false;
 };
