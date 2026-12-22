@@ -102,6 +102,24 @@ float paddedButtonHeight()
     return ImGui::GetFrameHeight() + buttonExtraVerticalSpace;
 }
 
+float promptBoxHeight(const BatcClient::State& state, float availableWidth)
+{
+    if (state.promptId.empty())
+        return 0.0f;
+
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float textWidth =
+        std::max(1.0f, availableWidth - style.WindowPadding.x * 2.0f);
+    float height = style.WindowPadding.y * 2.0f;
+    if (!state.promptTitle.empty())
+        height += ImGui::GetTextLineHeightWithSpacing();
+    height += std::max(
+        ImGui::GetTextLineHeight(),
+        ImGui::CalcTextSize(state.promptText.c_str(), nullptr, false, textWidth).y);
+    height += style.ItemSpacing.y + paddedButtonHeight();
+    return std::ceil(height);
+}
+
 bool paddedButton(const char* label, float width = 0.0f)
 {
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -622,6 +640,8 @@ void BatcWindow::drawHome(const BatcClient::State& state)
                                state.loadText.c_str(), nullptr, false,
                                maxTextWidth).y;
         }
+        if (!state.promptId.empty())
+            blockHeight += spacing + promptBoxHeight(state, available.x);
     }
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
                          std::max(0.0f, (available.y - blockHeight) * 0.5f));
@@ -653,6 +673,10 @@ void BatcWindow::drawHome(const BatcClient::State& state)
         if (ImGui::Button("End Flight",
                           ImVec2(buttonWidth, primaryButtonHeight)))
             client_.quitToMenu();
+        if (!state.promptId.empty()) {
+            ImGui::Dummy(ImVec2(0.0f, spacing));
+            drawPromptBox(state);
+        }
         return;
     }
 
@@ -701,6 +725,10 @@ void BatcWindow::drawHome(const BatcClient::State& state)
             client_.startFlight("VFR_MSFS");
         }
     }
+    if (!state.promptId.empty()) {
+        ImGui::Dummy(ImVec2(0.0f, spacing));
+        drawPromptBox(state);
+    }
     if (!state.loadText.empty()) {
         ImGui::Dummy(ImVec2(0.0f, loadStatusGap));
         const float maxTextWidth =
@@ -714,6 +742,41 @@ void BatcWindow::drawHome(const BatcClient::State& state)
         ImGui::TextWrapped("%s", state.loadText.c_str());
         ImGui::PopTextWrapPos();
     }
+}
+
+void BatcWindow::drawPromptBox(const BatcClient::State& state)
+{
+    if (state.promptId.empty())
+        return;
+
+    const std::string yesLabel =
+        state.promptYesLabel.empty() ? "Yes" : state.promptYesLabel;
+    const std::string noLabel =
+        state.promptNoLabel.empty() ? "No" : state.promptNoLabel;
+    const float boxHeight =
+        promptBoxHeight(state, ImGui::GetContentRegionAvail().x);
+    if (ImGui::BeginChild("##flight-prompt", ImVec2(0.0f, boxHeight), true)) {
+        if (!state.promptTitle.empty())
+            ImGui::TextDisabled("%s", state.promptTitle.c_str());
+        ImGui::TextWrapped("%s", state.promptText.c_str());
+
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float buttonWidth = std::max(
+            1.0f, (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f);
+        if (paddedButton(yesLabel.c_str(), buttonWidth)) {
+            client_.sendPromptReply(state.promptId, true);
+            flightStartPending_ = false;
+            flightStartStage_.clear();
+        }
+        ImGui::SameLine();
+        if (paddedButton(noLabel.c_str(), buttonWidth)) {
+            client_.sendPromptReply(state.promptId, false);
+            flightStartPending_ = false;
+            flightStartStage_.clear();
+        }
+    }
+
+    ImGui::EndChild();
 }
 
 void BatcWindow::drawAppErrorPopup(const BatcClient::State& state)
@@ -836,8 +899,13 @@ void BatcWindow::drawAtcLog(const BatcClient::State& state)
     ImGui::Dummy(ImVec2(0.0f, ImGui::GetStyle().ItemSpacing.y));
     ImGui::Separator();
 
-    const ImVec2 content = ImGui::GetContentRegionAvail();
     const float spacing = ImGui::GetStyle().ItemSpacing.y;
+    if (!state.promptId.empty()) {
+        drawPromptBox(state);
+        ImGui::Dummy(ImVec2(0.0f, spacing));
+    }
+
+    const ImVec2 content = ImGui::GetContentRegionAvail();
     const float radioHeight =
         radioStatusHeight(state, ImGui::GetContentRegionAvail().x);
     const float actionsHeight = actionsPanelHeight(state, content.x);

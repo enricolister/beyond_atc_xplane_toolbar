@@ -118,6 +118,7 @@ private:
     void enqueueCommand(std::string command);
     void processIncoming(const std::string& frame);
     void setConnected(bool connected);
+    void clearPromptState();
     void queueFrequencyRefresh(bool includeDatis);
 
     mutable std::mutex mutex_;

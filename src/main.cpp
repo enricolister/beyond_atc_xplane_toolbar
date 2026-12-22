@@ -11,7 +11,7 @@
 #include <XPLMUtilities.h>
 #include <XPLMMenus.h>
 
-const char gBatcVersion[] = "V.1.1.0";
+const char gBatcVersion[] = "V.1.2.0";
 
 PLUGIN_API void XPluginDisable(void);
 

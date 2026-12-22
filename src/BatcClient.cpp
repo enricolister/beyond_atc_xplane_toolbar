@@ -267,7 +267,13 @@ void BatcClient::sendResponse(const std::string& response)
 
 void BatcClient::sendPromptReply(const std::string& promptId, bool accepted)
 {
-    enqueueCommand("prompt_reply:" + promptId + (accepted ? ":yes" : ":no"));
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        outgoingCommands_.push_back(
+            "prompt_reply:" + promptId + (accepted ? ":yes" : ":no"));
+        clearPromptState();
+    }
+    condition_.notify_one();
 }
 
 void BatcClient::setCom1Frequency(const std::string& frequency)
@@ -301,11 +307,21 @@ void BatcClient::setConnected(bool connected)
     if (!connected) {
         frequenciesReceived_ = false;
         loadReadySynchronized_ = false;
+        clearPromptState();
         if (state_.appErrorActive && !state_.fatalError) {
             state_.appErrorActive = false;
             state_.errorText.clear();
         }
     }
+}
+
+void BatcClient::clearPromptState()
+{
+    state_.promptId.clear();
+    state_.promptTitle.clear();
+    state_.promptText.clear();
+    state_.promptYesLabel.clear();
+    state_.promptNoLabel.clear();
 }
 
 void BatcClient::queueFrequencyRefresh(bool includeDatis)
@@ -443,6 +459,7 @@ void BatcClient::run()
             state_.connected = false;
             frequenciesReceived_ = false;
             loadReadySynchronized_ = false;
+            clearPromptState();
         }
         socket.stop();
         if (running_.load()) {
@@ -658,7 +675,7 @@ void BatcClient::processIncoming(const std::string& frame)
         state_.progressFrom.clear();
         state_.progressTo.clear();
         state_.progressPercent = -1.0;
-        state_.promptId.clear();
+        clearPromptState();
         pendingDatis_.clear();
         state_.datis.clear();
     } else if (startsWith(frame, "LoadState:") || startsWith(frame, "Loading:")) {
@@ -736,18 +753,26 @@ void BatcClient::processIncoming(const std::string& frame)
     } else if (startsWith(frame, "Prompt:")) {
         const auto payload = payloadAfter(frame, "Prompt:");
         if (payload.empty()) {
-            state_.promptId.clear();
+            clearPromptState();
         } else {
             try {
                 const auto value = json::parse(payload);
+                if (!value.is_object()) {
+                    clearPromptState();
+                    return;
+                }
                 state_.promptId = stringValue(value, "id");
+                if (state_.promptId.empty()) {
+                    clearPromptState();
+                    return;
+                }
                 state_.promptTitle = value.value("title", std::string("BeyondATC"));
                 state_.promptText = value.value("text", std::string{});
                 state_.promptYesLabel = value.value("yesLabel", std::string("Yes"));
                 state_.promptNoLabel = value.value("noLabel", std::string("No"));
             } catch (const json::exception& error) {
                 state_.lastProtocolError = error.what();
-                state_.promptId.clear();
+                clearPromptState();
             }
         }
     } else if (startsWith(frame, "Progress:")) {

@@ -29,6 +29,7 @@ private:
 
     void drawTabs();
     void drawHome(const BatcClient::State& state);
+    void drawPromptBox(const BatcClient::State& state);
     void drawAppErrorPopup(const BatcClient::State& state);
     void drawAtcLog(const BatcClient::State& state);
     void drawFrequencies(const BatcClient::State& state);
